@@ -4,12 +4,20 @@ function escapeRegExp(value) {
 
 export default function Highlight({ text, query }) {
   const source = text || ''
-  const needle = query.trim()
-  if (!needle) return source
+  const needles = String(query ?? '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+  if (!needles.length) return source
 
-  const parts = source.split(new RegExp(`(${escapeRegExp(needle)})`, 'ig'))
+  const unique = [...new Set(needles.map((item) => item.toLowerCase()))].sort(
+    (a, b) => b.length - a.length,
+  )
+  const pattern = new RegExp(`(${unique.map(escapeRegExp).join('|')})`, 'ig')
+  const parts = source.split(pattern)
+
   return parts.map((part, index) =>
-    part.toLowerCase() === needle.toLowerCase() ? (
+    unique.includes(part.toLowerCase()) ? (
       <mark key={index}>{part}</mark>
     ) : (
       <span key={index}>{part}</span>

@@ -8,6 +8,7 @@ const SAVED_BADGE_MS = 1600
 
 function formatDate(value) {
   return new Date(value).toLocaleString('ko-KR', {
+    year: '2-digit',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -28,6 +29,7 @@ export default function QuoteItem({
   const [draftText, setDraftText] = useState('')
   const [expanded, setExpanded] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const pageTimerRef = useRef(null)
   const noteTimerRef = useRef(null)
@@ -36,6 +38,7 @@ export default function QuoteItem({
 
   const pageValue = draftPage ?? (quote.page || '')
   const noteValue = draftNote ?? (quote.note || '')
+  const favorite = quote.favorite === true
   const setHandleRef = dragHandle?.setActivatorNodeRef
   const showEditFields = !compact || expanded
   const hasMetaNote = Boolean(quote.page || quote.note)
@@ -109,6 +112,10 @@ export default function QuoteItem({
     }
   }, [])
 
+  function toggleFavorite() {
+    updateQuote(quote.id, { favorite: !favorite })
+  }
+
   function startEditText() {
     setDraftText(quote.text)
     setEditingText(true)
@@ -131,7 +138,11 @@ export default function QuoteItem({
   }
 
   function onDelete() {
-    if (window.confirm('이 문구를 삭제할까요?')) deleteQuote(quote.id)
+    if (confirmDelete) {
+      deleteQuote(quote.id)
+    } else {
+      setConfirmDelete(true)
+    }
   }
 
   return (
@@ -241,13 +252,22 @@ export default function QuoteItem({
               ⋮⋮
             </button>
           )}
+          <button
+            type="button"
+            className="text-button star-button"
+            aria-pressed={favorite}
+            onClick={toggleFavorite}
+            aria-label={favorite ? '즐겨찾기 해제' : '즐겨찾기'}
+          >
+            {favorite ? '★' : '☆'}
+          </button>
           {compact && (
             <button
               type="button"
               className="text-button"
               onClick={() => setExpanded((value) => !value)}
             >
-              {expanded ? '접기' : hasMetaNote ? '페이지·메모 수정' : '페이지·메모 추가'}
+              {expanded ? '접기' : hasMetaNote ? '메모 수정' : '페이지·메모'}
             </button>
           )}
           {!editingText && (
@@ -256,9 +276,26 @@ export default function QuoteItem({
             </button>
           )}
         </div>
-        <button type="button" className="text-button" onClick={onDelete}>
-          삭제
-        </button>
+        <div className="quote-tools-right">
+          {confirmDelete ? (
+            <>
+              <button type="button" className="text-button delete-confirm" onClick={onDelete}>
+                확인
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setConfirmDelete(false)}
+              >
+                취소
+              </button>
+            </>
+          ) : (
+            <button type="button" className="text-button" onClick={onDelete}>
+              삭제
+            </button>
+          )}
+        </div>
       </div>
     </article>
   )

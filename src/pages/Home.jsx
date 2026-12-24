@@ -3,7 +3,12 @@ import BackupBox from '../components/BackupBox.jsx'
 import BookList from '../components/BookList.jsx'
 import PasteBox from '../components/PasteBox.jsx'
 import QuoteList from '../components/QuoteList.jsx'
-import { listBooks, listRecentQuotes } from '../lib/storage.js'
+import {
+  getSnapshot,
+  listBooks,
+  listFavoriteQuotes,
+  listRecentQuotes,
+} from '../lib/storage.js'
 import { useLibrary } from '../lib/useLibrary.js'
 
 const BOOK_SORTS = [
@@ -17,14 +22,55 @@ export default function Home() {
   const [bookSort, setBookSort] = useState('recent')
   const books = listBooks(bookSort)
   const recent = listRecentQuotes(5)
+  const { quotes } = getSnapshot()
+  const favorites = listFavoriteQuotes()
+  const heroQuote = favorites[0] ?? recent[0] ?? null
 
   return (
     <div className="stack">
+      {/* 히어로 배너 */}
+      {heroQuote && (
+        <div className="hero-banner">
+          <div className="hero-label">
+            {favorites.length > 0 ? '★ 즐겨찾기 문구' : '최근 문구'}
+          </div>
+          <blockquote className="hero-quote">"{heroQuote.text}"</blockquote>
+          {heroQuote.book && (
+            <div className="hero-book">
+              <span className="hero-dot" />
+              {heroQuote.book.title}
+              {heroQuote.book.author ? ` · ${heroQuote.book.author}` : ''}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 통계 바 */}
+      {books.length > 0 && (
+        <div className="stats-bar">
+          <div className="stat-item">
+            <span className="stat-num">{books.length}</span>
+            <span className="stat-label">권의 책</span>
+          </div>
+          <div className="stat-item">
+            <span className="stat-num">{quotes.length}</span>
+            <span className="stat-label">개의 문구</span>
+          </div>
+          <div className="stat-item">
+            <span className="stat-num">{favorites.length}</span>
+            <span className="stat-label">즐겨찾기</span>
+          </div>
+        </div>
+      )}
+
       <PasteBox />
+
       <section>
         <h2>최근 문구</h2>
         <QuoteList quotes={recent} showBook compact />
+        {recent.length > 0 && <div className="ornament">✦ ✦ ✦</div>}
       </section>
+
       <section>
         <div className="section-head">
           <h2>책</h2>
@@ -48,6 +94,7 @@ export default function Home() {
         </div>
         <BookList books={books} />
       </section>
+
       <BackupBox />
     </div>
   )

@@ -53,13 +53,14 @@ describe('quote order and move', () => {
     expect(storage.getBook(second.book.id).title).toBe('책3')
   })
 
-  it('제목이 비면 저장하지 않는다', () => {
+  it('제목이나 저자가 비면 저장하지 않는다', () => {
     const item = storage.addQuote({ title: '책1', author: '저자', text: '하나', raw: '' })
     expect(storage.updateBook(item.book.id, { title: '  ', author: '' }).ok).toBe(false)
-    expect(() => storage.addQuote({ title: '', author: '', text: '본문', raw: '' })).toThrow()
+    expect(() => storage.addQuote({ title: '', author: '저자', text: '본문', raw: '' })).toThrow()
+    expect(() => storage.addQuote({ title: '책2', author: '', text: '본문', raw: '' })).toThrow()
   })
 
-  it('문구를 모두 삭제해도 책(폴더)은 유지된다', () => {
+  it('마지막 문구를 삭제하면 빈 책도 함께 삭제된다', () => {
     const item = storage.addQuote({
       title: '보관책',
       author: '작가',
@@ -67,7 +68,7 @@ describe('quote order and move', () => {
       raw: '',
     })
     storage.deleteQuote(item.quote.id)
-    expect(storage.getBook(item.book.id)).not.toBeNull()
+    expect(storage.getBook(item.book.id)).toBeNull()
     expect(storage.listQuotesByBook(item.book.id)).toHaveLength(0)
   })
 
@@ -334,18 +335,19 @@ describe('데이터 안전 보강 — 정규화, 탭 동기화, 수정 시각', 
     expect(storage.listBooks('title').map((b) => b.title)).toEqual(['가 책', '나 책', '다 책'])
   })
 
-  it('searchQuotes는 본문·메모·제목·저자를 모두 검색하고 책 정보를 연결한다', () => {
+  it('searchQuotes는 공백 구분 AND 검색으로 본문·메모·제목·저자를 모두 검색한다', () => {
     const { quote } = storage.addQuote({
       title: '사피엔스',
       author: '유발 하라리',
       text: '인지 혁명의 시작',
       raw: '',
     })
-    storage.updateQuote(quote.id, { note: '인류사 핵심' })
+    storage.updateQuote(quote.id, { note: '인류사 핵심', favorite: true })
 
     expect(storage.searchQuotes('하라리')).toHaveLength(1)
     expect(storage.searchQuotes('사피엔스')[0].book.title).toBe('사피엔스')
-    expect(storage.searchQuotes('핵심')).toHaveLength(1)
-    expect(storage.searchQuotes('없는단어')).toHaveLength(0)
+    expect(storage.searchQuotes('하라리 핵심')).toHaveLength(1)
+    expect(storage.searchQuotes('하라리 없는단어')).toHaveLength(0)
+    expect(storage.listFavoriteQuotes()).toHaveLength(1)
   })
 })

@@ -31,6 +31,7 @@ function normalizeQuote(quote, fallbackNow) {
     page: String(quote.page ?? ''),
     note: String(quote.note ?? ''),
     raw: String(quote.raw ?? ''),
+    favorite: quote.favorite === true,
     ...(Number.isFinite(quote.position) ? { position: quote.position } : {}),
     created_at:
       typeof quote.created_at === 'string' && quote.created_at
@@ -211,6 +212,18 @@ export function listRecentQuotes(limit = 5) {
     }))
 }
 
+export function listFavoriteQuotes() {
+  const { books, quotes } = snapshot
+  const bookById = new Map(books.map((book) => [book.id, book]))
+  return quotes
+    .filter((quote) => quote.favorite === true)
+    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+    .map((quote) => ({
+      ...quote,
+      book: bookById.get(quote.book_id) ?? null,
+    }))
+}
+
 export function addQuote({ title, author, text, raw }) {
   const data = {
     books: snapshot.books.map((book) => ({ ...book })),
@@ -219,6 +232,7 @@ export function addQuote({ title, author, text, raw }) {
   const nextTitle = title.trim()
   const nextAuthor = author.trim()
   if (!nextTitle) throw new Error('제목이 필요합니다.')
+  if (!nextAuthor) throw new Error('저자가 필요합니다.')
   const body = text.trim()
   let book = data.books.find(
     (item) => item.title === nextTitle && item.author === nextAuthor,
@@ -255,6 +269,7 @@ export function addQuote({ title, author, text, raw }) {
     page: '',
     note: '',
     raw: raw ?? '',
+    favorite: false,
     position: siblings.length,
     created_at: now,
   }
@@ -292,14 +307,26 @@ export function updateQuote(id, patch) {
         changed = true
       }
     }
+    if (patch.favorite !== undefined && patch.favorite !== Boolean(quote.favorite)) {
+      next.favorite = Boolean(patch.favorite)
+      changed = true
+    }
     return next
   })
   if (changed) emit({ books: snapshot.books, quotes })
 }
 
 export function deleteQuote(id) {
+  const deleted = snapshot.quotes.find((quote) => quote.id === id)
   const quotes = snapshot.quotes.filter((quote) => quote.id !== id)
-  emit({ books: snapshot.books, quotes })
+  const books = deleted
+    ? snapshot.books.filter(
+        (book) =>
+          book.id !== deleted.book_id ||
+          quotes.some((quote) => quote.book_id === book.id),
+      )
+    : snapshot.books
+  emit({ books, quotes })
 }
 
 export function deleteBook(id) {
@@ -327,19 +354,22 @@ export function updateBook(id, { title, author }) {
 }
 
 export function searchQuotes(query) {
-  const needle = query.trim().toLowerCase()
-  if (!needle) return []
+  const needles = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!needles.length) return []
   const { books, quotes } = snapshot
   const bookById = new Map(books.map((book) => [book.id, book]))
   const hits = []
   for (const quote of quotes) {
     const book = bookById.get(quote.book_id) ?? null
-    if (
-      quote.text.toLowerCase().includes(needle) ||
-      (quote.note || '').toLowerCase().includes(needle) ||
-      (book?.title || '').toLowerCase().includes(needle) ||
-      (book?.author || '').toLowerCase().includes(needle)
-    ) {
+    const haystack = [
+      quote.text,
+      quote.note || '',
+      book?.title || '',
+      book?.author || '',
+    ]
+      .join(' ')
+      .toLowerCase()
+    if (needles.every((needle) => haystack.includes(needle))) {
       hits.push({ ...quote, book })
     }
   }
@@ -444,6 +474,7 @@ export function mergeJson(json) {
       page: String(incoming.page ?? ''),
       note: String(incoming.note ?? ''),
       raw: String(incoming.raw ?? ''),
+      favorite: incoming.favorite === true,
       position,
       created_at:
         typeof incoming.created_at === 'string' && incoming.created_at
