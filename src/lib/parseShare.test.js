@@ -40,4 +40,20 @@ describe('parseShare', () => {
     expect(result.text).toBe('본문')
     expect(result.title).toBe('책')
   })
+
+  it('서지 정보 아래에 공유 URL 줄이 붙어도 제목, 저자, 본문을 추출한다', () => {
+    const result = parseShare(
+      '본문 문구\n<책 제목>, 저자 - 밀리의 서재\nhttps://millie.co.kr/book/123',
+    )
+    expect(result.ok).toBe(true)
+    expect(result.title).toBe('책 제목')
+    expect(result.author).toBe('저자')
+    expect(result.text).toBe('본문 문구')
+  })
+
+  it('서지 정보 없이 URL만 붙은 일반 텍스트는 전체를 본문으로 유지한다', () => {
+    const result = parseShare('그냥 메모\nhttps://example.com/post')
+    expect(result.ok).toBe(false)
+    expect(result.text).toBe('그냥 메모\nhttps://example.com/post')
+  })
 })

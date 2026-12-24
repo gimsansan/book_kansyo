@@ -5,7 +5,7 @@ import {
   snoozeBackup,
 } from '../lib/backup.js'
 import { isPersisted, persistSupported, requestPersist } from '../lib/persist.js'
-import { getWriteError, mockIsActive } from '../lib/storage.js'
+import { getWriteError } from '../lib/storage.js'
 import { useLibrary } from '../lib/useLibrary.js'
 
 // 데이터가 localStorage에만 있는 동안의 안전장치.
@@ -14,7 +14,7 @@ export default function StorageNotice() {
   const { quotes } = useLibrary()
   const [persisted, setPersisted] = useState(true)
   const [tick, setTick] = useState(0)
-  const hasData = quotes.length > 0 && !mockIsActive()
+  const hasData = quotes.length > 0
 
   // 지킬 것이 생겼을 때만 자동으로 요청한다.
   // 파이어폭스는 이 요청에 권한 창을 띄우므로, 빈 앱에서 먼저 묻지 않는다.
@@ -70,7 +70,9 @@ export default function StorageNotice() {
           <p>
             {reminder.never
               ? `아직 백업한 적이 없어요. 문구 ${reminder.unsaved}개가 이 기기에만 있습니다.`
-              : `백업한 지 ${reminder.days}일 됐어요. 문구 ${reminder.unsaved}개가 아직 백업되지 않았습니다.`}
+              : reminder.unsaved > 0
+                ? `백업한 지 ${reminder.days}일 됐어요. 문구 ${reminder.unsaved}개가 아직 백업되지 않았습니다.`
+                : `백업한 지 ${reminder.days}일 됐어요. 마지막 백업 이후 변경된 내용이 있습니다.`}
           </p>
           <div className="row">
             <button type="button" className="primary" onClick={onBackup}>

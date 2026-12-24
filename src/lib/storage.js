@@ -1,31 +1,93 @@
-import { buildMockLibrary } from './mockData.js'
-
 const KEY = 'book-kansyo-v1'
-const MOCK_FLAG = 'book-kansyo-mock-v1'
+const MODIFIED_KEY = 'book-kansyo-modified-v1'
+const BACKUP_KEY = 'book-kansyo-backup-v1'
 
 const listeners = new Set()
 let snapshot = read()
+let lastModifiedAt = readModified()
 let writeError = ''
+
+function normalizeBook(book, fallbackNow) {
+  if (!book || typeof book !== 'object' || !book.id) return null
+  const title = String(book.title ?? '').trim()
+  if (!title) return null
+  return {
+    id: String(book.id),
+    title,
+    author: String(book.author ?? '').trim(),
+    created_at:
+      typeof book.created_at === 'string' && book.created_at
+        ? book.created_at
+        : fallbackNow,
+  }
+}
+
+function normalizeQuote(quote, fallbackNow) {
+  if (!quote || typeof quote !== 'object' || !quote.id || !quote.book_id) return null
+  return {
+    id: String(quote.id),
+    book_id: String(quote.book_id),
+    text: String(quote.text ?? ''),
+    page: String(quote.page ?? ''),
+    note: String(quote.note ?? ''),
+    raw: String(quote.raw ?? ''),
+    ...(Number.isFinite(quote.position) ? { position: quote.position } : {}),
+    created_at:
+      typeof quote.created_at === 'string' && quote.created_at
+        ? quote.created_at
+        : fallbackNow,
+  }
+}
+
+function normalizeLibrary(data) {
+  const fallbackNow = new Date().toISOString()
+  const books = Array.isArray(data?.books)
+    ? data.books.map((book) => normalizeBook(book, fallbackNow)).filter(Boolean)
+    : []
+  const quotes = Array.isArray(data?.quotes)
+    ? data.quotes.map((quote) => normalizeQuote(quote, fallbackNow)).filter(Boolean)
+    : []
+  return { books, quotes }
+}
 
 function read() {
   try {
     if (typeof localStorage === 'undefined') return { books: [], quotes: [] }
     const raw = localStorage.getItem(KEY)
     if (!raw) return { books: [], quotes: [] }
-    const data = JSON.parse(raw)
-    return {
-      books: Array.isArray(data.books) ? data.books : [],
-      quotes: Array.isArray(data.quotes) ? data.quotes : [],
-    }
+    return normalizeLibrary(JSON.parse(raw))
   } catch {
     return { books: [], quotes: [] }
   }
 }
 
+function readModified() {
+  try {
+    if (typeof localStorage === 'undefined') return ''
+    return localStorage.getItem(MODIFIED_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+function writeModified(iso) {
+  lastModifiedAt = iso
+  if (typeof localStorage === 'undefined') return
+  try {
+    if (iso) localStorage.setItem(MODIFIED_KEY, iso)
+    else localStorage.removeItem(MODIFIED_KEY)
+  } catch {
+    // 저장소가 막혀 있으면 메모리 상태만 유지한다
+  }
+}
+
 // 사파리 비공개 모드나 저장 공간 부족이면 setItem이 던진다.
 // 화면은 그대로 돌아가야 하므로, 실패했다는 사실만 남기고 넘어간다.
-function emit(next) {
+function emit(next, { markModified = true } = {}) {
   snapshot = next
+  if (markModified) {
+    writeModified(new Date().toISOString())
+  }
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(KEY, JSON.stringify(next))
@@ -35,6 +97,31 @@ function emit(next) {
     }
   }
   listeners.forEach((listener) => listener())
+}
+
+// 다른 탭에서 localStorage가 바뀌면 메모리 스냅샷을 다시 맞춰 덮어쓰기 사고를 막는다.
+export function syncFromStorage() {
+  snapshot = read()
+  lastModifiedAt = readModified()
+  writeError = ''
+  listeners.forEach((listener) => listener())
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (event) => {
+    if (
+      event.key === null ||
+      event.key === KEY ||
+      event.key === MODIFIED_KEY ||
+      event.key === BACKUP_KEY
+    ) {
+      syncFromStorage()
+    }
+  })
+}
+
+export function getLastModified() {
+  return lastModifiedAt
 }
 
 export function getWriteError() {
@@ -50,39 +137,44 @@ export function getSnapshot() {
   return snapshot
 }
 
-export function mockIsActive() {
-  return typeof localStorage !== 'undefined' && localStorage.getItem(MOCK_FLAG) === '1'
-}
-
-export function loadMock() {
-  emit(buildMockLibrary())
-  if (typeof localStorage !== 'undefined') localStorage.setItem(MOCK_FLAG, '1')
-}
-
-export function clearLibrary() {
-  emit({ books: [], quotes: [] })
-  if (typeof localStorage !== 'undefined') localStorage.setItem(MOCK_FLAG, 'off')
-}
-
-export function ensureDragMock() {
-  if (typeof localStorage === 'undefined') return
-  const flag = localStorage.getItem(MOCK_FLAG)
-  if (flag === '1' || flag === 'off') return
-  loadMock()
-}
-
 function uid() {
   return crypto.randomUUID()
 }
 
-export function listBooks() {
+export function listBooks(sort = 'recent') {
   const { books, quotes } = snapshot
-  return books
-    .map((book) => ({
+  const counts = new Map()
+  const latest = new Map()
+
+  for (const quote of quotes) {
+    counts.set(quote.book_id, (counts.get(quote.book_id) ?? 0) + 1)
+    const prev = latest.get(quote.book_id) || ''
+    const next = quote.created_at || ''
+    if (next > prev) latest.set(quote.book_id, next)
+  }
+
+  const items = books.map((book) => {
+    const latestQuoteAt = latest.get(book.id) || ''
+    const bookAt = book.created_at || ''
+    const lastActivityAt = latestQuoteAt > bookAt ? latestQuoteAt : bookAt
+    return {
       ...book,
-      quoteCount: quotes.filter((quote) => quote.book_id === book.id).length,
-    }))
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      quoteCount: counts.get(book.id) ?? 0,
+      lastActivityAt,
+    }
+  })
+
+  if (sort === 'title') {
+    return items.sort((a, b) => a.title.localeCompare(b.title, 'ko'))
+  }
+  if (sort === 'created') {
+    return items.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+  }
+  return items.sort((a, b) => {
+    const diff = (b.lastActivityAt || '').localeCompare(a.lastActivityAt || '')
+    if (diff !== 0) return diff
+    return (b.created_at || '').localeCompare(a.created_at || '')
+  })
 }
 
 export function getBook(id) {
@@ -99,7 +191,7 @@ export function orderedQuotes(quotes) {
     const bPos = hasPosition(b)
     if (aPos && bPos && a.position !== b.position) return a.position - b.position
     if (aPos !== bPos) return aPos ? -1 : 1
-    return a.created_at.localeCompare(b.created_at)
+    return (a.created_at || '').localeCompare(b.created_at || '')
   })
 }
 
@@ -109,12 +201,13 @@ export function listQuotesByBook(bookId) {
 
 export function listRecentQuotes(limit = 5) {
   const { books, quotes } = snapshot
+  const bookById = new Map(books.map((book) => [book.id, book]))
   return [...quotes]
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
     .slice(0, limit)
     .map((quote) => ({
       ...quote,
-      book: books.find((book) => book.id === quote.book_id) ?? null,
+      book: bookById.get(quote.book_id) ?? null,
     }))
 }
 
@@ -180,16 +273,28 @@ export function reorderQuotes(bookId, orderedIds) {
 }
 
 export function updateQuote(id, patch) {
+  let changed = false
   const quotes = snapshot.quotes.map((quote) => {
     if (quote.id !== id) return quote
-    return {
-      ...quote,
-      ...(patch.page !== undefined ? { page: patch.page } : {}),
-      ...(patch.note !== undefined ? { note: patch.note } : {}),
-      ...(patch.text !== undefined ? { text: patch.text } : {}),
+    const next = { ...quote }
+    if (patch.page !== undefined && patch.page !== quote.page) {
+      next.page = patch.page
+      changed = true
     }
+    if (patch.note !== undefined && patch.note !== quote.note) {
+      next.note = patch.note
+      changed = true
+    }
+    if (patch.text !== undefined) {
+      const trimmed = String(patch.text).trim()
+      if (trimmed && trimmed !== quote.text) {
+        next.text = trimmed
+        changed = true
+      }
+    }
+    return next
   })
-  emit({ books: snapshot.books, quotes })
+  if (changed) emit({ books: snapshot.books, quotes })
 }
 
 export function deleteQuote(id) {
@@ -225,21 +330,20 @@ export function searchQuotes(query) {
   const needle = query.trim().toLowerCase()
   if (!needle) return []
   const { books, quotes } = snapshot
-  return quotes
-    .map((quote) => ({
-      ...quote,
-      book: books.find((book) => book.id === quote.book_id) ?? null,
-    }))
-    .filter((item) => {
-      const book = item.book
-      return (
-        item.text.toLowerCase().includes(needle) ||
-        (item.note || '').toLowerCase().includes(needle) ||
-        (book?.title || '').toLowerCase().includes(needle) ||
-        (book?.author || '').toLowerCase().includes(needle)
-      )
-    })
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+  const bookById = new Map(books.map((book) => [book.id, book]))
+  const hits = []
+  for (const quote of quotes) {
+    const book = bookById.get(quote.book_id) ?? null
+    if (
+      quote.text.toLowerCase().includes(needle) ||
+      (quote.note || '').toLowerCase().includes(needle) ||
+      (book?.title || '').toLowerCase().includes(needle) ||
+      (book?.author || '').toLowerCase().includes(needle)
+    ) {
+      hits.push({ ...quote, book })
+    }
+  }
+  return hits.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
 }
 
 export function exportJson() {
@@ -254,19 +358,11 @@ function parseBackup(json) {
   return data
 }
 
-// 가져오기 뒤에는 목업이 아니다.
-// 플래그를 내리지 않으면 홈에 목업 상자가 남고, 거기서 '다시 섞기'를 누르면
-// 방금 가져온 데이터가 목업으로 덮인다.
-function dropMockFlag() {
-  if (typeof localStorage === 'undefined') return
-  localStorage.setItem(MOCK_FLAG, 'off')
-}
-
 // 통째로 갈아끼운다. 백업 복원용.
 export function importJson(json) {
-  const data = parseBackup(json)
-  emit({ books: data.books, quotes: data.quotes })
-  dropMockFlag()
+  const data = normalizeLibrary(parseBackup(json))
+  writeModified('')
+  emit(data, { markModified: false })
 }
 
 function bookKey(title, author) {
@@ -328,7 +424,7 @@ export function mergeJson(json) {
     report.books += 1
   }
 
-  for (const incoming of data.quotes) {
+  for (const incoming of orderedQuotes(data.quotes)) {
     const book = resolved.get(incoming?.book_id)
     const body = String(incoming?.text ?? '').trim()
     if (!book || !body || !incoming.id) {
@@ -342,21 +438,23 @@ export function mergeJson(json) {
     const position = nextPosition.get(book.id) ?? 0
     nextPosition.set(book.id, position + 1)
     quotes.push({
-      id: incoming.id,
+      id: String(incoming.id),
       book_id: book.id,
-      text: incoming.text,
-      page: incoming.page ?? '',
-      note: incoming.note ?? '',
-      raw: incoming.raw ?? '',
+      text: String(incoming.text),
+      page: String(incoming.page ?? ''),
+      note: String(incoming.note ?? ''),
+      raw: String(incoming.raw ?? ''),
       position,
-      created_at: incoming.created_at ?? new Date().toISOString(),
+      created_at:
+        typeof incoming.created_at === 'string' && incoming.created_at
+          ? incoming.created_at
+          : new Date().toISOString(),
     })
-    quoteIds.add(incoming.id)
+    quoteIds.add(String(incoming.id))
     seenText.add(textKey(book.id, body))
     report.quotes += 1
   }
 
-  emit({ books, quotes })
-  dropMockFlag()
+  emit({ books, quotes }, { markModified: report.books + report.quotes > 0 })
   return report
 }

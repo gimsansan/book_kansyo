@@ -46,4 +46,28 @@ describe('evaluateReminder', () => {
     const old = { at: '', count: 0, snoozedAt: daysAgo(4) }
     expect(evaluateReminder({ quoteCount: 9, state: old, now: NOW })?.never).toBe(true)
   })
+
+  it('문구 개수가 같아도 백업 이후 수정이 있었고 일주일이 지났으면 권한다', () => {
+    const state = { at: daysAgo(8), count: 5, snoozedAt: '' }
+    expect(
+      evaluateReminder({
+        quoteCount: 5,
+        state,
+        lastModifiedAt: daysAgo(2),
+        now: NOW,
+      }),
+    ).toEqual({ unsaved: 0, days: 8, never: false })
+  })
+
+  it('마지막 수정 시점이 백업 이전이면 개수가 같을 때 권하지 않는다', () => {
+    const state = { at: daysAgo(8), count: 5, snoozedAt: '' }
+    expect(
+      evaluateReminder({
+        quoteCount: 5,
+        state,
+        lastModifiedAt: daysAgo(10),
+        now: NOW,
+      }),
+    ).toBe(null)
+  })
 })

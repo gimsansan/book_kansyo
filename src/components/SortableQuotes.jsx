@@ -1,5 +1,6 @@
 import {
   DndContext,
+  KeyboardSensor,
   MouseSensor,
   TouchSensor,
   closestCenter,
@@ -9,6 +10,7 @@ import {
 import {
   SortableContext,
   arrayMove,
+  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
@@ -54,6 +56,9 @@ export default function SortableQuotes({ bookId, quotes }) {
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, {
       activationConstraint: { delay: 200, tolerance: 8 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
     }),
   )
 

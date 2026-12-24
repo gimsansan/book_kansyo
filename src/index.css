@@ -114,6 +114,10 @@ a {
   font-weight: 600;
 }
 
+.top h1 a {
+  color: inherit;
+}
+
 .top nav {
   display: flex;
   gap: 0.4rem;
@@ -311,10 +315,52 @@ textarea {
 .quote-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem 1rem;
+  align-items: center;
+  gap: 0.45rem 1rem;
   margin: 0.7rem 0;
   color: var(--muted);
   font-size: 0.85rem;
+}
+
+.saved-badge {
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 500;
+  animation: status-fade-in 0.2s ease;
+}
+
+.quote-text-form {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.quote-summary {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px dashed var(--line);
+  background: color-mix(in srgb, var(--paper) 55%, var(--card));
+  padding: 0.55rem 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 0.35rem 0.6rem;
+  text-align: left;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.quote-page-tag {
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.quote-note-preview {
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .quote-edit {
@@ -337,7 +383,72 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 0.5rem;
   margin-top: 0.7rem;
+}
+
+.quote-tools-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.7rem;
+}
+
+.section-head h2 {
+  margin: 0;
+}
+
+.sort-group {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.sort-btn {
+  min-height: 34px;
+  min-width: auto;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  background: transparent;
+}
+
+.sort-btn.active {
+  background: var(--card);
+  color: var(--ink);
+  border-color: var(--ink);
+  font-weight: 600;
+}
+
+.book-head-summary {
+  gap: 0.4rem;
+}
+
+.book-head-info {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.book-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.3rem;
+  color: var(--ink);
+  letter-spacing: 0;
+}
+
+.book-author {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
 }
 
 .delete-book-btn {

@@ -38,4 +38,18 @@ describe('rawFromShareParams', () => {
     expect(hasShareParams(params({ text: '  ' }))).toBe(false)
     expect(hasShareParams(params({ text: '문구' }))).toBe(true)
   })
+
+  it('서지 정보가 있는 본문과 URL이 함께 와도 parseShare가 제목과 저자를 추출한다', () => {
+    const raw = rawFromShareParams(
+      params({
+        text: '문구 한 줄\n<어떤 책>, 저자 - 밀리의 서재',
+        url: 'https://millie.co.kr/book/1',
+      }),
+    )
+    const parsed = parseShare(raw)
+    expect(parsed.ok).toBe(true)
+    expect(parsed.title).toBe('어떤 책')
+    expect(parsed.author).toBe('저자')
+    expect(parsed.text).toBe('문구 한 줄')
+  })
 })

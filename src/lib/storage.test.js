@@ -240,4 +240,112 @@ describe('mergeJson — 합치기 가져오기', () => {
     expect(() => storage.mergeJson('{"books":[]}')).toThrow()
     expect(storage.listBooks()).toHaveLength(1)
   })
+
+  it('합치기 시 가져온 문구의 position 순서를 보존해 붙인다', () => {
+    const mine = storage.addQuote({ title: '책', author: '저자', text: 'A', raw: '' })
+    storage.mergeJson(
+      otherDevice(
+        [{ id: 'b-other', title: '책', author: '저자', created_at: '2026-01-01T00:00:00.000Z' }],
+        [
+          { id: 'q2', book_id: 'b-other', text: 'C', position: 1, created_at: '2026-01-01T00:00:00.000Z' },
+          { id: 'q1', book_id: 'b-other', text: 'B', position: 0, created_at: '2026-01-01T00:00:00.000Z' },
+        ],
+      ),
+    )
+
+    expect(storage.listQuotesByBook(mine.book.id).map((q) => q.text)).toEqual(['A', 'B', 'C'])
+  })
+})
+
+describe('데이터 안전 보강 — 정규화, 탭 동기화, 수정 시각', () => {
+  beforeEach(() => {
+    for (const key of Object.keys(mem)) delete mem[key]
+    storage.importJson(JSON.stringify({ books: [], quotes: [] }))
+  })
+
+  it('importJson은 일부 필드가 빠진 백업도 정규화해 크래시 없이 불러온다', () => {
+    storage.importJson(
+      JSON.stringify({
+        books: [{ id: 'b1', title: '날짜 없는 책' }, { id: '', title: '무시됨' }],
+        quotes: [{ id: 'q1', book_id: 'b1', text: '본문만 있는 문구' }],
+      }),
+    )
+
+    const books = storage.listBooks()
+    expect(books).toHaveLength(1)
+    expect(books[0].title).toBe('날짜 없는 책')
+    expect(books[0].author).toBe('')
+    expect(books[0].created_at).toBeTruthy()
+    expect(storage.listRecentQuotes(5)).toHaveLength(1)
+  })
+
+  it('다른 탭에서 저장소가 바뀌었을 때 syncFromStorage로 최신 상태를 반영한다', () => {
+    let notified = 0
+    const off = storage.subscribe(() => {
+      notified += 1
+    })
+    mem['book-kansyo-v1'] = JSON.stringify({
+      books: [{ id: 'b-tab', title: '다른 탭 책', author: '저자', created_at: '2026-01-01T00:00:00.000Z' }],
+      quotes: [],
+    })
+
+    storage.syncFromStorage()
+    off()
+
+    expect(notified).toBe(1)
+    expect(storage.listBooks().map((b) => b.title)).toEqual(['다른 탭 책'])
+  })
+
+  it('문구 메모를 수정하면 마지막 수정 시각이 기록된다', () => {
+    const { quote } = storage.addQuote({ title: '책', author: '저자', text: '문구', raw: '' })
+    storage.importJson(storage.exportJson())
+    expect(storage.getLastModified()).toBe('')
+
+    storage.updateQuote(quote.id, { note: '새 메모' })
+    expect(storage.getLastModified()).toBeTruthy()
+  })
+
+  it('updateQuote는 본문 수정 시 앞뒤 공백을 정리하고 빈 본문은 무시한다', () => {
+    const { book, quote } = storage.addQuote({ title: '책', author: '저자', text: '원래 문구', raw: '' })
+    storage.updateQuote(quote.id, { text: '   ' })
+    expect(storage.listQuotesByBook(book.id)[0].text).toBe('원래 문구')
+
+    storage.updateQuote(quote.id, { text: '  고친 문구  ' })
+    expect(storage.listQuotesByBook(book.id)[0].text).toBe('고친 문구')
+  })
+
+  it('listBooks는 기본으로 최근 문구가 추가된 책을 위로 올리고, 가나다순·추가순 정렬을 지원한다', () => {
+    storage.importJson(
+      JSON.stringify({
+        books: [
+          { id: 'b-old', title: '다 책', author: '저자1', created_at: '2026-01-01T00:00:00.000Z' },
+          { id: 'b-new', title: '가 책', author: '저자2', created_at: '2026-01-05T00:00:00.000Z' },
+          { id: 'b-mid', title: '나 책', author: '저자3', created_at: '2026-01-03T00:00:00.000Z' },
+        ],
+        quotes: [
+          { id: 'q1', book_id: 'b-old', text: '최신 문구', created_at: '2026-01-10T00:00:00.000Z' },
+          { id: 'q2', book_id: 'b-new', text: '예전 문구', created_at: '2026-01-06T00:00:00.000Z' },
+        ],
+      }),
+    )
+
+    expect(storage.listBooks().map((b) => b.id)).toEqual(['b-old', 'b-new', 'b-mid'])
+    expect(storage.listBooks('created').map((b) => b.id)).toEqual(['b-new', 'b-mid', 'b-old'])
+    expect(storage.listBooks('title').map((b) => b.title)).toEqual(['가 책', '나 책', '다 책'])
+  })
+
+  it('searchQuotes는 본문·메모·제목·저자를 모두 검색하고 책 정보를 연결한다', () => {
+    const { quote } = storage.addQuote({
+      title: '사피엔스',
+      author: '유발 하라리',
+      text: '인지 혁명의 시작',
+      raw: '',
+    })
+    storage.updateQuote(quote.id, { note: '인류사 핵심' })
+
+    expect(storage.searchQuotes('하라리')).toHaveLength(1)
+    expect(storage.searchQuotes('사피엔스')[0].book.title).toBe('사피엔스')
+    expect(storage.searchQuotes('핵심')).toHaveLength(1)
+    expect(storage.searchQuotes('없는단어')).toHaveLength(0)
+  })
 })

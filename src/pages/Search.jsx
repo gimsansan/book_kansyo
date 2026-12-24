@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import QuoteList from '../components/QuoteList.jsx'
 import SearchBar from '../components/SearchBar.jsx'
 import { searchQuotes } from '../lib/storage.js'
@@ -6,12 +6,18 @@ import { useLibrary } from '../lib/useLibrary.js'
 
 export default function Search() {
   useLibrary()
-  const [query, setQuery] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const query = searchParams.get('q') ?? ''
   const results = searchQuotes(query)
+
+  function onChange(next) {
+    if (next) setSearchParams({ q: next }, { replace: true })
+    else setSearchParams({}, { replace: true })
+  }
 
   return (
     <div className="stack">
-      <SearchBar value={query} onChange={setQuery} />
+      <SearchBar value={query} onChange={onChange} />
       {query.trim() ? (
         <>
           <p className="hint">{results.length}개</p>

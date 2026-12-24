@@ -1,4 +1,4 @@
-import { exportJson, getSnapshot, mockIsActive } from './storage.js'
+import { exportJson, getLastModified, getSnapshot } from './storage.js'
 
 const KEY = 'book-kansyo-backup-v1'
 const DAY = 24 * 60 * 60 * 1000
@@ -48,7 +48,7 @@ export function snoozeBackup(now = new Date()) {
 }
 
 // 백업을 권할지 판단한다. 권하지 않을 때는 null.
-export function evaluateReminder({ quoteCount, state, now = Date.now() }) {
+export function evaluateReminder({ quoteCount, state, lastModifiedAt = '', now = Date.now() }) {
   if (quoteCount <= 0) return null
 
   const since = (iso) => (iso ? (now - Date.parse(iso)) / DAY : Infinity)
@@ -58,7 +58,11 @@ export function evaluateReminder({ quoteCount, state, now = Date.now() }) {
   const days = since(state.at)
 
   if (!state.at) return { unsaved: quoteCount, days: null, never: true }
-  if (unsaved === 0) return null
+
+  const modified = Boolean(
+    lastModifiedAt && Date.parse(lastModifiedAt) > Date.parse(state.at),
+  )
+  if (unsaved === 0 && !modified) return null
   if (unsaved >= URGENT_UNSAVED || days >= REMIND_AFTER_DAYS) {
     return { unsaved, days: Math.floor(days), never: false }
   }
@@ -66,11 +70,10 @@ export function evaluateReminder({ quoteCount, state, now = Date.now() }) {
 }
 
 export function getBackupReminder(now = Date.now()) {
-  // 목업은 잃어도 되는 데이터라 백업을 권하지 않는다
-  if (mockIsActive()) return null
   return evaluateReminder({
     quoteCount: getSnapshot().quotes.length,
     state: getBackupState(),
+    lastModifiedAt: getLastModified(),
     now,
   })
 }

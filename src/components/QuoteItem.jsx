@@ -1,7 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Highlight from './Highlight.jsx'
 import { deleteQuote, updateQuote } from '../lib/storage.js'
+
+const AUTOSAVE_MS = 400
+const SAVED_BADGE_MS = 1600
 
 function formatDate(value) {
   return new Date(value).toLocaleString('ko-KR', {
@@ -16,18 +19,115 @@ export default function QuoteItem({
   quote,
   query = '',
   showBook = false,
+  compact = false,
   dragHandle = null,
 }) {
-  const [page, setPage] = useState(quote.page || '')
-  const [note, setNote] = useState(quote.note || '')
-  const setHandleRef = dragHandle?.setActivatorNodeRef
+  const [draftPage, setDraftPage] = useState(null)
+  const [draftNote, setDraftNote] = useState(null)
+  const [editingText, setEditingText] = useState(false)
+  const [draftText, setDraftText] = useState('')
+  const [expanded, setExpanded] = useState(false)
+  const [saved, setSaved] = useState(false)
 
-  function savePage() {
-    if (page !== (quote.page || '')) updateQuote(quote.id, { page })
+  const pageTimerRef = useRef(null)
+  const noteTimerRef = useRef(null)
+  const savedTimerRef = useRef(null)
+  const pendingRef = useRef({ id: quote.id, page: undefined, note: undefined })
+
+  const pageValue = draftPage ?? (quote.page || '')
+  const noteValue = draftNote ?? (quote.note || '')
+  const setHandleRef = dragHandle?.setActivatorNodeRef
+  const showEditFields = !compact || expanded
+  const hasMetaNote = Boolean(quote.page || quote.note)
+
+  function flashSaved() {
+    clearTimeout(savedTimerRef.current)
+    setSaved(true)
+    savedTimerRef.current = setTimeout(() => setSaved(false), SAVED_BADGE_MS)
   }
 
-  function saveNote() {
-    if (note !== (quote.note || '')) updateQuote(quote.id, { note })
+  function commitPage(nextPage) {
+    clearTimeout(pageTimerRef.current)
+    pageTimerRef.current = null
+    pendingRef.current.page = undefined
+    if (nextPage !== (quote.page || '')) {
+      updateQuote(quote.id, { page: nextPage })
+      flashSaved()
+    }
+    setDraftPage(null)
+  }
+
+  function commitNote(nextNote) {
+    clearTimeout(noteTimerRef.current)
+    noteTimerRef.current = null
+    pendingRef.current.note = undefined
+    if (nextNote !== (quote.note || '')) {
+      updateQuote(quote.id, { note: nextNote })
+      flashSaved()
+    }
+    setDraftNote(null)
+  }
+
+  function onPageChange(event) {
+    const next = event.target.value
+    setDraftPage(next)
+    pendingRef.current.id = quote.id
+    pendingRef.current.page = next
+    clearTimeout(pageTimerRef.current)
+    pageTimerRef.current = setTimeout(() => commitPage(next), AUTOSAVE_MS)
+  }
+
+  function onNoteChange(event) {
+    const next = event.target.value
+    setDraftNote(next)
+    pendingRef.current.id = quote.id
+    pendingRef.current.note = next
+    clearTimeout(noteTimerRef.current)
+    noteTimerRef.current = setTimeout(() => commitNote(next), AUTOSAVE_MS)
+  }
+
+  function onPageBlur() {
+    if (draftPage !== null) commitPage(draftPage)
+  }
+
+  function onNoteBlur() {
+    if (draftNote !== null) commitNote(draftNote)
+  }
+
+  useEffect(() => {
+    const pending = pendingRef.current
+    return () => {
+      clearTimeout(pageTimerRef.current)
+      clearTimeout(noteTimerRef.current)
+      clearTimeout(savedTimerRef.current)
+      const patch = {}
+      if (pending.page !== undefined) patch.page = pending.page
+      if (pending.note !== undefined) patch.note = pending.note
+      if (Object.keys(patch).length > 0) {
+        updateQuote(pending.id, patch)
+      }
+    }
+  }, [])
+
+  function startEditText() {
+    setDraftText(quote.text)
+    setEditingText(true)
+  }
+
+  function saveText(event) {
+    event.preventDefault()
+    const trimmed = draftText.trim()
+    if (!trimmed) return
+    if (trimmed !== quote.text) {
+      updateQuote(quote.id, { text: trimmed })
+      flashSaved()
+    }
+    setEditingText(false)
+  }
+
+  function cancelEditText() {
+    setEditingText(false)
+    setDraftText('')
   }
 
   function onDelete() {
@@ -36,57 +136,126 @@ export default function QuoteItem({
 
   return (
     <article className="quote">
-      <p className="quote-text">
-        <Highlight text={quote.text} query={query} />
-      </p>
+      {editingText ? (
+        <form className="quote-text-form" onSubmit={saveText}>
+          <textarea
+            rows={4}
+            value={draftText}
+            aria-label="문구 본문 수정"
+            onChange={(event) => setDraftText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') cancelEditText()
+            }}
+          />
+          <div className="row">
+            <button type="submit" className="primary" disabled={!draftText.trim()}>
+              문구 저장
+            </button>
+            <button type="button" onClick={cancelEditText}>
+              취소
+            </button>
+          </div>
+        </form>
+      ) : (
+        <p className="quote-text">
+          <Highlight text={quote.text} query={query} />
+        </p>
+      )}
+
       <div className="quote-meta">
         <time>{formatDate(quote.created_at)}</time>
         {showBook && quote.book && (
           <Link to={`/book/${quote.book.id}`}>
-            {quote.book.title}
-            {quote.book.author ? ` · ${quote.book.author}` : ''}
+            <Highlight text={quote.book.title} query={query} />
+            {quote.book.author && (
+              <>
+                {' · '}
+                <Highlight text={quote.book.author} query={query} />
+              </>
+            )}
           </Link>
         )}
+        {saved && (
+          <span className="saved-badge" role="status" aria-live="polite">
+            저장됨
+          </span>
+        )}
       </div>
-      <div className="quote-edit">
-        <label>
-          페이지
-          <input
-            value={page}
-            placeholder="다시 볼 페이지"
-            onChange={(event) => setPage(event.target.value)}
-            onBlur={savePage}
-          />
-        </label>
-        <label>
-          메모
-          <textarea
-            rows={2}
-            value={note}
-            placeholder="내 생각"
-            onChange={(event) => setNote(event.target.value)}
-            onBlur={saveNote}
-          />
-        </label>
-      </div>
-      {query && quote.note && (
+
+      {showEditFields ? (
+        <div className="quote-edit">
+          <label>
+            페이지
+            <input
+              value={pageValue}
+              placeholder="다시 볼 페이지"
+              onChange={onPageChange}
+              onBlur={onPageBlur}
+            />
+          </label>
+          <label>
+            메모
+            <textarea
+              rows={2}
+              value={noteValue}
+              placeholder="내 생각"
+              onChange={onNoteChange}
+              onBlur={onNoteBlur}
+            />
+          </label>
+        </div>
+      ) : (
+        hasMetaNote && (
+          <button
+            type="button"
+            className="quote-summary"
+            onClick={() => setExpanded(true)}
+          >
+            {quote.page && <span className="quote-page-tag">p. {quote.page}</span>}
+            {quote.note && (
+              <span className="quote-note-preview">
+                <Highlight text={quote.note} query={query} />
+              </span>
+            )}
+          </button>
+        )
+      )}
+
+      {query && quote.note && showEditFields && (
         <p className="note-hit">
           메모: <Highlight text={quote.note} query={query} />
         </p>
       )}
+
       <div className="quote-tools">
-        {dragHandle && (
-          <button
-            ref={setHandleRef}
-            type="button"
-            className="drag-handle"
-            aria-label="끌어서 이동"
-            {...dragHandle.attributes}
-            {...dragHandle.listeners}
-          >
-            ⋮⋮
-          </button>
-        )}
+        <div className="quote-tools-left">
+          {dragHandle && (
+            <button
+              ref={setHandleRef}
+              type="button"
+              className="drag-handle"
+              aria-label="끌어서 이동"
+              {...dragHandle.attributes}
+              {...dragHandle.listeners}
+            >
+              ⋮⋮
+            </button>
+          )}
+          {compact && (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setExpanded((value) => !value)}
+            >
+              {expanded ? '접기' : hasMetaNote ? '페이지·메모 수정' : '페이지·메모 추가'}
+            </button>
+          )}
+          {!editingText && (
+            <button type="button" className="text-button" onClick={startEditText}>
+              문구 수정
+            </button>
+          )}
+        </div>
         <button type="button" className="text-button" onClick={onDelete}>
           삭제
         </button>
