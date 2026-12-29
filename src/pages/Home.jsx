@@ -4,6 +4,8 @@ import BackupBox from '../components/BackupBox.jsx'
 import BookList from '../components/BookList.jsx'
 import PasteBox from '../components/PasteBox.jsx'
 import QuoteList from '../components/QuoteList.jsx'
+import { getDailyIndex } from '../lib/format.js'
+import { useDocumentTitle } from '../lib/useDocumentTitle.js'
 import {
   getSnapshot,
   listBooks,
@@ -20,14 +22,17 @@ const BOOK_SORTS = [
 
 export default function Home() {
   useLibrary()
+  useDocumentTitle('')
   const [bookSort, setBookSort] = useState('recent')
-  const [heroIndex, setHeroIndex] = useState(0)
+  const [heroOffset, setHeroOffset] = useState(0)
   const books = listBooks(bookSort)
   const recent = listRecentQuotes(5)
   const { quotes } = getSnapshot()
   const favorites = listFavoriteQuotes()
   const heroPool = favorites.length > 0 ? favorites : recent
-  const safeHeroIndex = heroPool.length > 0 ? heroIndex % heroPool.length : 0
+  const dailyStart = getDailyIndex(heroPool.length)
+  const safeHeroIndex =
+    heroPool.length > 0 ? (dailyStart + heroOffset) % heroPool.length : 0
   const heroQuote = heroPool[safeHeroIndex] ?? null
 
   return (
@@ -46,7 +51,7 @@ export default function Home() {
               <button
                 type="button"
                 className="hero-next-btn"
-                onClick={() => setHeroIndex((index) => index + 1)}
+                onClick={() => setHeroOffset((offset) => offset + 1)}
               >
                 다른 문구 ({safeHeroIndex + 1}/{heroPool.length})
               </button>
@@ -75,18 +80,18 @@ export default function Home() {
       {/* 통계 바 */}
       {books.length > 0 && (
         <div className="stats-bar">
-          <div className="stat-item">
+          <a href="#books-section" className="stat-item">
             <span className="stat-num">{books.length}</span>
             <span className="stat-label">권의 책</span>
-          </div>
-          <div className="stat-item">
+          </a>
+          <Link to="/search" className="stat-item">
             <span className="stat-num">{quotes.length}</span>
             <span className="stat-label">개의 문구</span>
-          </div>
-          <div className="stat-item">
+          </Link>
+          <Link to="/favorites" className="stat-item">
             <span className="stat-num">{favorites.length}</span>
             <span className="stat-label">즐겨찾기</span>
-          </div>
+          </Link>
         </div>
       )}
 
@@ -98,7 +103,7 @@ export default function Home() {
         {recent.length > 0 && <div className="ornament">✦ ✦ ✦</div>}
       </section>
 
-      <section>
+      <section id="books-section">
         <div className="section-head">
           <h2>책</h2>
           {books.length > 1 && (
@@ -119,7 +124,7 @@ export default function Home() {
             </div>
           )}
         </div>
-        <BookList books={books} />
+        <BookList key={bookSort} books={books} />
       </section>
 
       <BackupBox />

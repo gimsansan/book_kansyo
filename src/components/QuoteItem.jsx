@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Highlight from './Highlight.jsx'
 import { copyText, formatQuoteForCopy } from '../lib/clipboard.js'
@@ -6,7 +6,7 @@ import { formatDateTime } from '../lib/format.js'
 import {
   deleteQuote,
   getBook,
-  listBooks,
+  listBookOptions,
   moveQuoteToBook,
   updateQuote,
 } from '../lib/storage.js'
@@ -14,11 +14,12 @@ import {
 const AUTOSAVE_MS = 400
 const SAVED_BADGE_MS = 1600
 
-export default function QuoteItem({
+function QuoteItem({
   quote,
   query = '',
   showBook = false,
   compact = false,
+  bookOptions = null,
   dragHandle = null,
   onMoved = null,
 }) {
@@ -33,6 +34,7 @@ export default function QuoteItem({
   const [movingBook, setMovingBook] = useState(false)
   const [targetBookId, setTargetBookId] = useState('')
   const [moveError, setMoveError] = useState('')
+  const [moreOpen, setMoreOpen] = useState(false)
 
   const pageTimerRef = useRef(null)
   const noteTimerRef = useRef(null)
@@ -46,7 +48,8 @@ export default function QuoteItem({
   const setHandleRef = dragHandle?.setActivatorNodeRef
   const showEditFields = !compact || expanded
   const hasMetaNote = Boolean(quote.page || quote.note)
-  const allBooks = listBooks('title')
+  const showSecondaryActions = moreOpen || confirmDelete || movingBook
+  const allBooks = bookOptions ?? listBookOptions()
   const hasOtherBooks =
     allBooks.length > 1 || (allBooks.length === 1 && allBooks[0].id !== quote.book_id)
   const otherBooks = movingBook
@@ -112,17 +115,35 @@ export default function QuoteItem({
 
   useEffect(() => {
     const pending = pendingRef.current
-    return () => {
+    const flushPending = () => {
       clearTimeout(pageTimerRef.current)
       clearTimeout(noteTimerRef.current)
-      clearTimeout(savedTimerRef.current)
-      clearTimeout(copyTimerRef.current)
+      pageTimerRef.current = null
+      noteTimerRef.current = null
       const patch = {}
-      if (pending.page !== undefined) patch.page = pending.page
-      if (pending.note !== undefined) patch.note = pending.note
+      if (pending.page !== undefined) {
+        patch.page = pending.page
+        pending.page = undefined
+      }
+      if (pending.note !== undefined) {
+        patch.note = pending.note
+        pending.note = undefined
+      }
       if (Object.keys(patch).length > 0) {
         updateQuote(pending.id, patch)
       }
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushPending()
+    }
+    window.addEventListener('pagehide', flushPending)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      window.removeEventListener('pagehide', flushPending)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      clearTimeout(savedTimerRef.current)
+      clearTimeout(copyTimerRef.current)
+      flushPending()
     }
   }, [])
 
@@ -140,6 +161,10 @@ export default function QuoteItem({
 
   function startEditText() {
     setDraftText(quote.text)
+    setConfirmDelete(false)
+    setMovingBook(false)
+    setMoveError('')
+    setMoreOpen(false)
     setEditingText(true)
   }
 
@@ -163,6 +188,8 @@ export default function QuoteItem({
     if (confirmDelete) {
       deleteQuote(quote.id)
     } else {
+      setMovingBook(false)
+      setMoveError('')
       setConfirmDelete(true)
     }
   }
@@ -293,82 +320,116 @@ export default function QuoteItem({
       )}
 
       <div className="quote-tools">
-        <div className="quote-tools-left">
-          {dragHandle && (
-            <button
-              ref={setHandleRef}
-              type="button"
-              className="drag-handle"
-              aria-label="끌어서 이동"
-              {...dragHandle.attributes}
-              {...dragHandle.listeners}
-            >
-              ⋮⋮
-            </button>
-          )}
-          <button
-            type="button"
-            className="text-button star-button"
-            aria-pressed={favorite}
-            onClick={toggleFavorite}
-            aria-label={favorite ? '즐겨찾기 해제' : '즐겨찾기'}
-          >
-            {favorite ? '★' : '☆'}
-          </button>
-          <button
-            type="button"
-            className={
-              copyState === 'copied'
-                ? 'text-button copy-button is-copied'
-                : 'text-button copy-button'
-            }
-            onClick={onCopy}
-          >
-            {copyState === 'copied'
-              ? '복사됨'
-              : copyState === 'failed'
-                ? '복사 실패'
-                : '복사'}
-          </button>
-          {compact && (
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setExpanded((value) => !value)}
-            >
-              {expanded ? '접기' : hasMetaNote ? '메모 수정' : '페이지·메모'}
-            </button>
-          )}
-          {!editingText && (
-            <button type="button" className="text-button" onClick={startEditText}>
-              문구 수정
-            </button>
-          )}
-          {hasOtherBooks && (
-            <button type="button" className="text-button" onClick={toggleMoveBook}>
-              {movingBook ? '옮기기 닫기' : '책 옮기기'}
-            </button>
-          )}
-        </div>
-        <div className="quote-tools-right">
-          {confirmDelete ? (
-            <>
-              <button type="button" className="text-button delete-confirm" onClick={onDelete}>
-                확인
+        <div className="quote-tools-primary">
+          <div className="quote-tools-left">
+            {dragHandle && (
+              <button
+                ref={setHandleRef}
+                type="button"
+                className="drag-handle"
+                aria-label="끌어서 이동"
+                {...dragHandle.attributes}
+                {...dragHandle.listeners}
+              >
+                ⋮⋮
               </button>
+            )}
+            <button
+              type="button"
+              className="text-button star-button"
+              aria-pressed={favorite}
+              onClick={toggleFavorite}
+              aria-label={favorite ? '즐겨찾기 해제' : '즐겨찾기'}
+            >
+              {favorite ? '★' : '☆'}
+            </button>
+            <button
+              type="button"
+              className={
+                copyState === 'copied'
+                  ? 'text-button copy-button is-copied'
+                  : 'text-button copy-button'
+              }
+              onClick={onCopy}
+            >
+              {copyState === 'copied'
+                ? '복사됨'
+                : copyState === 'failed'
+                  ? '복사 실패'
+                  : '복사'}
+            </button>
+            {compact && (
               <button
                 type="button"
                 className="text-button"
-                onClick={() => setConfirmDelete(false)}
+                onClick={() => setExpanded((value) => !value)}
               >
-                취소
+                {expanded ? '접기' : hasMetaNote ? '메모 수정' : '페이지·메모'}
               </button>
-            </>
-          ) : (
-            <button type="button" className="text-button" onClick={onDelete}>
-              삭제
-            </button>
-          )}
+            )}
+          </div>
+          <button
+            type="button"
+            className={
+              showSecondaryActions
+                ? 'text-button quote-more-toggle is-open'
+                : 'text-button quote-more-toggle'
+            }
+            aria-expanded={showSecondaryActions}
+            aria-label={showSecondaryActions ? '더보기 닫기' : '문구 더보기 메뉴'}
+            onClick={() => {
+              if (showSecondaryActions) {
+                setMoreOpen(false)
+                setConfirmDelete(false)
+                setMovingBook(false)
+                setMoveError('')
+              } else {
+                setMoreOpen(true)
+              }
+            }}
+          >
+            ⋯
+          </button>
+        </div>
+        <div
+          className={
+            showSecondaryActions
+              ? 'quote-tools-secondary is-open'
+              : 'quote-tools-secondary'
+          }
+        >
+          <div className="quote-tools-secondary-left">
+            {!editingText && (
+              <button type="button" className="text-button" onClick={startEditText}>
+                문구 수정
+              </button>
+            )}
+            {hasOtherBooks && (
+              <button type="button" className="text-button" onClick={toggleMoveBook}>
+                {movingBook ? '옮기기 닫기' : '책 옮기기'}
+              </button>
+            )}
+          </div>
+          <div className="quote-tools-right">
+            {confirmDelete ? (
+              <>
+                <button type="button" className="text-button delete-confirm" onClick={onDelete}>
+                  확인
+                </button>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  취소
+                </button>
+              </>
+            ) : (
+              <button type="button" className="text-button" onClick={onDelete}>
+                삭제
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -412,3 +473,5 @@ export default function QuoteItem({
     </article>
   )
 }
+
+export default memo(QuoteItem)

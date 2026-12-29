@@ -11,9 +11,52 @@ const EMPTY_LIST = Object.freeze([])
 let booksCacheSnapshot = null
 let booksCacheBase = null
 let booksCacheBySort = new Map()
+let bookOptionsBooksRef = null
+let bookOptionsCache = EMPTY_LIST
+let queryCacheSnapshot = null
+let bookByIdCache = null
+let quotesByBookCache = new Map()
+let sortedRecentCache = null
+let recentByLimitCache = new Map()
+let favoritesCache = null
 let searchCacheSnapshot = null
 let searchCacheQuery = ''
 let searchCacheResult = EMPTY_LIST
+
+function ensureQueryCache() {
+  if (snapshot !== queryCacheSnapshot) {
+    queryCacheSnapshot = snapshot
+    bookByIdCache = null
+    quotesByBookCache = new Map()
+    sortedRecentCache = null
+    recentByLimitCache = new Map()
+    favoritesCache = null
+  }
+}
+
+function getBookByIdMap() {
+  ensureQueryCache()
+  if (!bookByIdCache) {
+    bookByIdCache = new Map(snapshot.books.map((book) => [book.id, book]))
+  }
+  return bookByIdCache
+}
+
+export function listBookOptions() {
+  if (snapshot.books === bookOptionsBooksRef) {
+    return bookOptionsCache
+  }
+  bookOptionsBooksRef = snapshot.books
+  if (snapshot.books.length === 0) {
+    bookOptionsCache = EMPTY_LIST
+  } else {
+    const items = [...snapshot.books].sort((a, b) =>
+      a.title.localeCompare(b.title, 'ko'),
+    )
+    bookOptionsCache = Object.freeze(items)
+  }
+  return bookOptionsCache
+}
 
 function normalizeBook(book, fallbackNow) {
   if (!book || typeof book !== 'object' || !book.id) return null
@@ -53,8 +96,11 @@ function normalizeLibrary(data) {
   const books = Array.isArray(data?.books)
     ? data.books.map((book) => normalizeBook(book, fallbackNow)).filter(Boolean)
     : []
+  const validBookIds = new Set(books.map((book) => book.id))
   const quotes = Array.isArray(data?.quotes)
-    ? data.quotes.map((quote) => normalizeQuote(quote, fallbackNow)).filter(Boolean)
+    ? data.quotes
+        .map((quote) => normalizeQuote(quote, fallbackNow))
+        .filter((quote) => quote && validBookIds.has(quote.book_id))
     : []
   return { books, quotes }
 }
@@ -204,7 +250,7 @@ export function listBooks(sort = 'recent') {
 }
 
 export function getBook(id) {
-  return snapshot.books.find((book) => book.id === id) ?? null
+  return getBookByIdMap().get(id) ?? null
 }
 
 function hasPosition(quote) {
@@ -222,31 +268,54 @@ export function orderedQuotes(quotes) {
 }
 
 export function listQuotesByBook(bookId) {
-  return orderedQuotes(snapshot.quotes.filter((quote) => quote.book_id === bookId))
+  ensureQueryCache()
+  if (quotesByBookCache.has(bookId)) {
+    return quotesByBookCache.get(bookId)
+  }
+  const filtered = snapshot.quotes.filter((quote) => quote.book_id === bookId)
+  const result = filtered.length === 0 ? EMPTY_LIST : Object.freeze(orderedQuotes(filtered))
+  quotesByBookCache.set(bookId, result)
+  return result
 }
 
 export function listRecentQuotes(limit = 5) {
-  const { books, quotes } = snapshot
-  const bookById = new Map(books.map((book) => [book.id, book]))
-  return [...quotes]
-    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
-    .slice(0, limit)
-    .map((quote) => ({
-      ...quote,
-      book: bookById.get(quote.book_id) ?? null,
-    }))
+  ensureQueryCache()
+  const safeLimit =
+    limit === Infinity ? Infinity : Math.max(0, Math.floor(Number(limit) || 0))
+  if (safeLimit === 0) return EMPTY_LIST
+  if (recentByLimitCache.has(safeLimit)) {
+    return recentByLimitCache.get(safeLimit)
+  }
+  if (!sortedRecentCache) {
+    const bookById = getBookByIdMap()
+    sortedRecentCache = [...snapshot.quotes]
+      .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+      .map((quote) => ({
+        ...quote,
+        book: bookById.get(quote.book_id) ?? null,
+      }))
+  }
+  const result =
+    sortedRecentCache.length === 0
+      ? EMPTY_LIST
+      : Object.freeze(sortedRecentCache.slice(0, safeLimit))
+  recentByLimitCache.set(safeLimit, result)
+  return result
 }
 
 export function listFavoriteQuotes() {
-  const { books, quotes } = snapshot
-  const bookById = new Map(books.map((book) => [book.id, book]))
-  return quotes
+  ensureQueryCache()
+  if (favoritesCache) return favoritesCache
+  const bookById = getBookByIdMap()
+  const items = snapshot.quotes
     .filter((quote) => quote.favorite === true)
     .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
     .map((quote) => ({
       ...quote,
       book: bookById.get(quote.book_id) ?? null,
     }))
+  favoritesCache = items.length === 0 ? EMPTY_LIST : Object.freeze(items)
+  return favoritesCache
 }
 
 export function addQuote({ title, author, text, raw }) {
@@ -343,18 +412,20 @@ export function updateQuote(id, patch) {
 
 export function deleteQuote(id) {
   const deleted = snapshot.quotes.find((quote) => quote.id === id)
+  if (!deleted) return
   const quotes = snapshot.quotes.filter((quote) => quote.id !== id)
-  const books = deleted
-    ? snapshot.books.filter(
-        (book) =>
-          book.id !== deleted.book_id ||
-          quotes.some((quote) => quote.book_id === book.id),
-      )
-    : snapshot.books
+  const books = snapshot.books.filter(
+    (book) =>
+      book.id !== deleted.book_id ||
+      quotes.some((quote) => quote.book_id === book.id),
+  )
   emit({ books, quotes })
 }
 
 export function deleteBook(id) {
+  const hasBook = snapshot.books.some((book) => book.id === id)
+  const hasQuotes = snapshot.quotes.some((quote) => quote.book_id === id)
+  if (!hasBook && !hasQuotes) return
   const books = snapshot.books.filter((book) => book.id !== id)
   const quotes = snapshot.quotes.filter((quote) => quote.book_id !== id)
   emit({ books, quotes })
@@ -365,6 +436,7 @@ export function updateBook(id, { title, author }) {
   const nextTitle = title.trim()
   const nextAuthor = author.trim()
   if (!nextTitle) return { ok: false, error: '제목을 입력하세요.' }
+  if (!nextAuthor) return { ok: false, error: '저자를 입력하세요.' }
   const other = snapshot.books.find(
     (book) =>
       book.id !== id && book.title === nextTitle && book.author === nextAuthor,
@@ -496,8 +568,8 @@ export function searchQuotes(query) {
     return searchCacheResult
   }
 
-  const { books, quotes } = snapshot
-  const bookById = new Map(books.map((book) => [book.id, book]))
+  const { quotes } = snapshot
+  const bookById = getBookByIdMap()
   const hits = []
   for (const quote of quotes) {
     const book = bookById.get(quote.book_id) ?? null
@@ -625,7 +697,7 @@ export function mergeJson(json) {
     quotes.push({
       id: String(incoming.id),
       book_id: book.id,
-      text: String(incoming.text),
+      text: body,
       page: String(incoming.page ?? ''),
       note: String(incoming.note ?? ''),
       raw: String(incoming.raw ?? ''),

@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   evaluateReminder,
+  formatBackupFilename,
+  getBackupSizeBytes,
   getBackupVersion,
   markBackupDone,
   snoozeBackup,
   subscribeBackup,
 } from './backup.js'
+import { addQuote, exportJson, importJson } from './storage.js'
 
 const DAY = 24 * 60 * 60 * 1000
 const NOW = Date.parse('2026-10-08T00:00:00.000Z')
@@ -95,5 +98,34 @@ describe('subscribeBackup', () => {
     unsubscribe()
     snoozeBackup(new Date(NOW))
     expect(listener).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('formatBackupFilename', () => {
+  it('UTC가 아닌 로컬 날짜 기준으로 파일명을 만든다', () => {
+    const localDate = new Date(2026, 0, 5, 0, 30)
+    expect(formatBackupFilename(localDate)).toBe('book-kansyo-2026-01-05.json')
+  })
+})
+
+describe('getBackupSizeBytes', () => {
+  it('UTF-8 바이트 기준으로 직렬화된 백업 크기를 반환한다', () => {
+    const previous = exportJson()
+    try {
+      importJson(JSON.stringify({ books: [], quotes: [] }))
+      const emptySize = getBackupSizeBytes()
+      expect(emptySize).toBeGreaterThan(0)
+
+      addQuote({
+        title: '테스트 도서',
+        author: '홍길동',
+        text: '한글 멀티바이트 문장입니다.',
+        raw: '',
+      })
+      const withQuoteSize = getBackupSizeBytes()
+      expect(withQuoteSize).toBeGreaterThan(emptySize)
+    } finally {
+      importJson(previous)
+    }
   })
 })

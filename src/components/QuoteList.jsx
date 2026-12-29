@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import Pagination from './Pagination.jsx'
 import QuoteItem from './QuoteItem.jsx'
+import { listBookOptions } from '../lib/storage.js'
 
 const PAGE_SIZE = 5
 
@@ -11,6 +13,7 @@ export default function QuoteList({
   onMoved = null,
 }) {
   const [page, setPage] = useState(1)
+  const bookOptions = listBookOptions()
 
   if (quotes.length === 0) {
     return <p className="empty">저장된 문구가 없습니다.</p>
@@ -30,33 +33,16 @@ export default function QuoteList({
             query={query}
             showBook={showBook}
             compact={compact}
+            bookOptions={bookOptions}
             onMoved={onMoved}
           />
         ))}
       </div>
-      {totalPages > 1 && (
-        <div className="row pagination">
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))}
-            disabled={currentPage === 1}
-          >
-            이전
-          </button>
-          <p className="hint" style={{ margin: '0 0.5rem', fontSize: '0.9rem' }}>
-            {currentPage} / {totalPages}
-          </p>
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            disabled={currentPage === totalPages}
-          >
-            다음
-          </button>
-        </div>
-      )}
+      <Pagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        onPageChange={setPage}
+      />
     </>
   )
 }

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import QuoteList from '../components/QuoteList.jsx'
 import SearchBar from '../components/SearchBar.jsx'
 import { searchQuotes } from '../lib/storage.js'
+import { useDocumentTitle } from '../lib/useDocumentTitle.js'
 import { useLibrary } from '../lib/useLibrary.js'
 
 export default function Search() {
@@ -11,6 +12,7 @@ export default function Search() {
   const query = searchParams.get('q') ?? ''
   const deferredQuery = useDeferredValue(query)
   const trimmedInput = query.trim()
+  useDocumentTitle(trimmedInput ? `"${trimmedInput}" 검색` : '검색')
   const trimmedDeferred = deferredQuery.trim()
   const results =
     trimmedInput && trimmedDeferred ? searchQuotes(trimmedDeferred) : []
@@ -46,6 +48,7 @@ export default function Search() {
               quotes={results}
               query={trimmedDeferred}
               showBook
+              compact
             />
           )}
         </div>

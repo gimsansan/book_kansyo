@@ -1,3 +1,4 @@
+import { memo, useMemo } from 'react'
 import {
   DndContext,
   KeyboardSensor,
@@ -16,9 +17,9 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import QuoteItem from './QuoteItem.jsx'
-import { reorderQuotes } from '../lib/storage.js'
+import { listBookOptions, reorderQuotes } from '../lib/storage.js'
 
-function SortableQuote({ quote, onMoved }) {
+const SortableQuote = memo(function SortableQuote({ quote, bookOptions, onMoved }) {
   const {
     attributes,
     listeners,
@@ -28,6 +29,11 @@ function SortableQuote({ quote, onMoved }) {
     transition,
     isDragging,
   } = useSortable({ id: quote.id })
+
+  const dragHandle = useMemo(
+    () => ({ attributes, listeners, setActivatorNodeRef }),
+    [attributes, listeners, setActivatorNodeRef],
+  )
 
   return (
     <div
@@ -40,12 +46,13 @@ function SortableQuote({ quote, onMoved }) {
     >
       <QuoteItem
         quote={quote}
-        dragHandle={{ attributes, listeners, setActivatorNodeRef }}
+        bookOptions={bookOptions}
+        dragHandle={dragHandle}
         onMoved={onMoved}
       />
     </div>
   )
-}
+})
 
 // 같은 책 안에서 드래그 순서만 바꾼다 (책 옮기기는 카드 내 선택 UI로 처리)
 export default function SortableQuotes({
@@ -57,6 +64,8 @@ export default function SortableQuotes({
   step = 20,
   onMoved = null,
 }) {
+  const bookOptions = listBookOptions()
+
   // 마우스와 손가락을 따로 둔다.
   // 마우스는 6px만 움직이면 바로 시작하고,
   // 손가락은 0.2초 눌러야 시작한다. 그 사이에 8px 넘게 움직이면
@@ -101,7 +110,12 @@ export default function SortableQuotes({
         >
           <div className="quote-list">
             {visibleQuotes.map((quote) => (
-              <SortableQuote key={quote.id} quote={quote} onMoved={onMoved} />
+              <SortableQuote
+                key={quote.id}
+                quote={quote}
+                bookOptions={bookOptions}
+                onMoved={onMoved}
+              />
             ))}
           </div>
         </SortableContext>

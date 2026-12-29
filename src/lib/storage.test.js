@@ -57,6 +57,8 @@ describe('quote order and move', () => {
   it('제목이나 저자가 비면 저장하지 않는다', () => {
     const item = storage.addQuote({ title: '책1', author: '저자', text: '하나', raw: '' })
     expect(storage.updateBook(item.book.id, { title: '  ', author: '' }).ok).toBe(false)
+    expect(storage.updateBook(item.book.id, { title: '책1', author: '   ' }).ok).toBe(false)
+    expect(storage.getBook(item.book.id).author).toBe('저자')
     expect(() => storage.addQuote({ title: '', author: '저자', text: '본문', raw: '' })).toThrow()
     expect(() => storage.addQuote({ title: '책2', author: '', text: '본문', raw: '' })).toThrow()
   })
@@ -249,7 +251,7 @@ describe('mergeJson — 합치기 가져오기', () => {
       otherDevice(
         [{ id: 'b-other', title: '책', author: '저자', created_at: '2026-01-01T00:00:00.000Z' }],
         [
-          { id: 'q2', book_id: 'b-other', text: 'C', position: 1, created_at: '2026-01-01T00:00:00.000Z' },
+          { id: 'q2', book_id: 'b-other', text: '  C  ', position: 1, created_at: '2026-01-01T00:00:00.000Z' },
           { id: 'q1', book_id: 'b-other', text: 'B', position: 0, created_at: '2026-01-01T00:00:00.000Z' },
         ],
       ),
@@ -279,6 +281,31 @@ describe('데이터 안전 보강 — 정규화, 탭 동기화, 수정 시각', 
     expect(books[0].author).toBe('')
     expect(books[0].created_at).toBeTruthy()
     expect(storage.listRecentQuotes(5)).toHaveLength(1)
+  })
+
+  it('importJson 정규화는 존재하지 않는 book_id의 고아 문구를 제거한다', () => {
+    storage.importJson(
+      JSON.stringify({
+        books: [{ id: 'b1', title: '정상 책', author: '저자' }],
+        quotes: [
+          { id: 'q1', book_id: 'b1', text: '정상 문구' },
+          { id: 'q-orphan', book_id: 'missing-book', text: '고아 문구' },
+        ],
+      }),
+    )
+
+    expect(storage.getSnapshot().quotes.map((q) => q.id)).toEqual(['q1'])
+  })
+
+  it('없는 ID로 deleteQuote나 deleteBook을 호출해도 lastModifiedAt을 바꾸지 않는다', () => {
+    storage.addQuote({ title: '책', author: '저자', text: '문구', raw: '' })
+    storage.importJson(storage.exportJson())
+    expect(storage.getLastModified()).toBe('')
+
+    storage.deleteQuote('no-such-quote')
+    storage.deleteBook('no-such-book')
+    expect(storage.getLastModified()).toBe('')
+    expect(storage.listBooks()).toHaveLength(1)
   })
 
   it('다른 탭에서 저장소가 바뀌었을 때 syncFromStorage로 최신 상태를 반영한다', () => {
@@ -582,5 +609,101 @@ describe('listBooks/searchQuotes 캐싱 및 filterBookQuotes', () => {
     expect(storage.filterBookQuotes(quotes, 'deep 집중').map((q) => q.id)).toEqual(['1'])
     expect(storage.filterBookQuotes(quotes, 'DEEP').map((q) => q.id)).toEqual(['1', '2'])
     expect(storage.filterBookQuotes(quotes, 'deep 999')).toEqual([])
+  })
+})
+
+describe('listQuotesByBook/listRecentQuotes/listFavoriteQuotes/listBookOptions 캐싱', () => {
+  beforeEach(() => {
+    for (const key of Object.keys(mem)) delete mem[key]
+    storage.importJson(JSON.stringify({ books: [], quotes: [] }))
+  })
+
+  it('같은 스냅샷에서 조회 함수들이 frozen 동일 참조를 반환하고 limit별로 독립 캐싱된다', () => {
+    const first = storage.addQuote({ title: '다 책', author: '저자1', text: '문구1', raw: '' })
+    storage.addQuote({ title: '가 책', author: '저자2', text: '문구2', raw: '' })
+    const third = storage.addQuote({ title: '나 책', author: '저자3', text: '문구3', raw: '' })
+    storage.updateQuote(third.quote.id, { favorite: true })
+
+    const byBook1 = storage.listQuotesByBook(first.book.id)
+    const byBook2 = storage.listQuotesByBook(first.book.id)
+    expect(byBook1).toBe(byBook2)
+    expect(Object.isFrozen(byBook1)).toBe(true)
+
+    const recent2a = storage.listRecentQuotes(2)
+    const recent2b = storage.listRecentQuotes(2)
+    const recent5a = storage.listRecentQuotes(5)
+    expect(recent2a).toBe(recent2b)
+    expect(recent2a).not.toBe(recent5a)
+    expect(recent2a).toHaveLength(2)
+    expect(recent5a).toHaveLength(3)
+    expect(Object.isFrozen(recent2a)).toBe(true)
+    expect(storage.listRecentQuotes(0)).toHaveLength(0)
+
+    const fav1 = storage.listFavoriteQuotes()
+    const fav2 = storage.listFavoriteQuotes()
+    expect(fav1).toBe(fav2)
+    expect(fav1).toHaveLength(1)
+    expect(Object.isFrozen(fav1)).toBe(true)
+
+    const opt1 = storage.listBookOptions()
+    const opt2 = storage.listBookOptions()
+    expect(opt1).toBe(opt2)
+    expect(Object.isFrozen(opt1)).toBe(true)
+    expect(opt1.map((b) => b.title)).toEqual(['가 책', '나 책', '다 책'])
+  })
+
+  it('addQuote·updateQuote·reorderQuotes·deleteQuote·syncFromStorage 시 캐시가 알맞게 무효화된다', () => {
+    const first = storage.addQuote({ title: '책1', author: '저자', text: '하나', raw: '' })
+    const second = storage.addQuote({ title: '책1', author: '저자', text: '둘', raw: '' })
+
+    const baseByBook = storage.listQuotesByBook(first.book.id)
+    const baseRecent = storage.listRecentQuotes(5)
+    const baseFav = storage.listFavoriteQuotes()
+    const baseOptions = storage.listBookOptions()
+
+    // updateQuote: 문구 캐시는 무효화, listBookOptions는 books 참조가 같아 유지
+    storage.updateQuote(first.quote.id, { favorite: true })
+    expect(storage.listQuotesByBook(first.book.id)).not.toBe(baseByBook)
+    expect(storage.listRecentQuotes(5)).not.toBe(baseRecent)
+    expect(storage.listFavoriteQuotes()).not.toBe(baseFav)
+    expect(storage.listFavoriteQuotes()).toHaveLength(1)
+    expect(storage.listBookOptions()).toBe(baseOptions)
+
+    // reorderQuotes: 문구 캐시는 무효화, listBookOptions는 유지
+    const beforeReorder = storage.listQuotesByBook(first.book.id)
+    storage.reorderQuotes(first.book.id, [second.quote.id, first.quote.id])
+    const afterReorder = storage.listQuotesByBook(first.book.id)
+    expect(afterReorder).not.toBe(beforeReorder)
+    expect(afterReorder.map((q) => q.id)).toEqual([second.quote.id, first.quote.id])
+    expect(storage.listBookOptions()).toBe(baseOptions)
+
+    // 새 책 추가: listBookOptions 무효화
+    const newBookQuote = storage.addQuote({ title: '새 책', author: '저자2', text: '셋', raw: '' })
+    const afterNewBook = storage.listBookOptions()
+    expect(afterNewBook).not.toBe(baseOptions)
+    expect(afterNewBook).toHaveLength(2)
+
+    // updateBook: listBookOptions 무효화
+    storage.updateBook(newBookQuote.book.id, { title: '가나다 책', author: '저자2' })
+    const afterRename = storage.listBookOptions()
+    expect(afterRename).not.toBe(afterNewBook)
+    expect(afterRename.map((b) => b.title)).toContain('가나다 책')
+
+    // deleteQuote(마지막 문구로 책 삭제): 모두 무효화
+    storage.deleteQuote(newBookQuote.quote.id)
+    const afterDelete = storage.listBookOptions()
+    expect(afterDelete).not.toBe(afterRename)
+    expect(afterDelete).toHaveLength(1)
+
+    // syncFromStorage: 모두 무효화
+    mem['book-kansyo-v1'] = JSON.stringify({
+      books: [{ id: 'b-sync', title: '동기화 책', author: '저자', created_at: '2026-01-01T00:00:00.000Z' }],
+      quotes: [{ id: 'q-sync', book_id: 'b-sync', text: '외부', favorite: true, created_at: '2026-01-01T00:00:00.000Z' }],
+    })
+    storage.syncFromStorage()
+    expect(storage.listBookOptions().map((b) => b.id)).toEqual(['b-sync'])
+    expect(storage.listQuotesByBook('b-sync').map((q) => q.id)).toEqual(['q-sync'])
+    expect(storage.listRecentQuotes(5).map((q) => q.id)).toEqual(['q-sync'])
+    expect(storage.listFavoriteQuotes().map((q) => q.id)).toEqual(['q-sync'])
   })
 })

@@ -1,7 +1,8 @@
-import { useDeferredValue, useEffect, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import PasteBox from '../components/PasteBox.jsx'
 import QuoteList from '../components/QuoteList.jsx'
+import SearchBar from '../components/SearchBar.jsx'
 import SortableQuotes from '../components/SortableQuotes.jsx'
 import {
   deleteBook,
@@ -12,6 +13,7 @@ import {
   mergeBooks,
   updateBook,
 } from '../lib/storage.js'
+import { useDocumentTitle } from '../lib/useDocumentTitle.js'
 import { useLibrary } from '../lib/useLibrary.js'
 
 const BOOK_FILTER_THRESHOLD = 10
@@ -28,6 +30,7 @@ function BookDetail({ book, quotes, initialMessage = '' }) {
   const [merging, setMerging] = useState(false)
   const [mergeTargetId, setMergeTargetId] = useState('')
   const [confirmDeleteBook, setConfirmDeleteBook] = useState(false)
+  const [addingQuote, setAddingQuote] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_QUOTES)
 
@@ -99,16 +102,19 @@ function BookDetail({ book, quotes, initialMessage = '' }) {
     executeMerge(resolvedMergeTargetId)
   }
 
-  function onQuoteMoved(result) {
-    if (result.sourceDeleted) {
-      navigate(`/book/${result.targetBookId}`, {
-        replace: true,
-        state: { notice: '문구를 옮겼습니다. 비어 있던 원래 책은 삭제되었습니다.' },
-      })
-    } else {
-      setMessage('문구를 옮겼습니다.')
-    }
-  }
+  const onQuoteMoved = useCallback(
+    (result) => {
+      if (result.sourceDeleted) {
+        navigate(`/book/${result.targetBookId}`, {
+          replace: true,
+          state: { notice: '문구를 옮겼습니다. 비어 있던 원래 책은 삭제되었습니다.' },
+        })
+      } else {
+        setMessage('문구를 옮겼습니다.')
+      }
+    },
+    [navigate],
+  )
 
   function toggleDeleteBook() {
     setConfirmDeleteBook((prev) => !prev)
@@ -173,7 +179,7 @@ function BookDetail({ book, quotes, initialMessage = '' }) {
           </label>
           <div className="book-actions">
             <div className="row">
-              <button type="submit" className="primary" disabled={!title.trim()}>
+              <button type="submit" className="primary" disabled={!title.trim() || !author.trim()}>
                 책 정보 저장
               </button>
               <button type="button" onClick={cancelEdit}>
@@ -284,35 +290,46 @@ function BookDetail({ book, quotes, initialMessage = '' }) {
           )}
         </section>
       )}
-      <PasteBox
-        key={`${book.id}:${book.title}:${book.author}`}
-        label="이 책에 문구 추가"
-        initialDraft={{ title: book.title, author: book.author, text: '', ok: true }}
-        onAdded={() => {
-          setFilterQuery('')
-          setVisibleCount(Infinity)
-        }}
-      />
+      <div className="book-add-wrap">
+        <button
+          type="button"
+          className={addingQuote ? 'book-add-toggle' : 'primary book-add-toggle'}
+          aria-expanded={addingQuote}
+          onClick={() => setAddingQuote((prev) => !prev)}
+        >
+          {addingQuote ? '문구 추가 닫기' : '+ 이 책에 문구 추가'}
+        </button>
+        {addingQuote && (
+          <PasteBox
+            key={`${book.id}:${book.title}:${book.author}`}
+            label="이 책에 문구 추가"
+            initialDraft={{ title: book.title, author: book.author, text: '', ok: true }}
+            onAdded={(result) => {
+              if (result.book.id !== book.id) {
+                navigate(`/book/${result.book.id}`, {
+                  state: { notice: `"${result.book.title}" 책에 문구를 저장했습니다.` },
+                })
+                return
+              }
+              setAddingQuote(false)
+              setMessage('문구를 추가했습니다.')
+              setFilterQuery('')
+              setVisibleCount(Infinity)
+            }}
+          />
+        )}
+      </div>
       <h2>문구 {quotes.length}개</h2>
       {(quotes.length >= BOOK_FILTER_THRESHOLD || filterQuery) && (
-        <div className="book-filter">
-          <input
-            type="search"
-            aria-label="이 책의 문구 검색"
-            placeholder="이 책 안에서 문구·메모·페이지 찾기"
-            value={filterQuery}
-            onChange={(event) => setFilterQuery(event.target.value)}
-          />
-          {filterQuery && (
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setFilterQuery('')}
-            >
-              지우기
-            </button>
-          )}
-        </div>
+        <SearchBar
+          value={filterQuery}
+          onChange={setFilterQuery}
+          label=""
+          ariaLabel="이 책의 문구 검색"
+          placeholder="이 책 안에서 문구·메모·페이지 찾기"
+          clearLabel="필터 지우기"
+          className="book-filter"
+        />
       )}
       {trimmedFilter ? (
         !trimmedDeferredFilter ? (
@@ -371,6 +388,7 @@ export default function Book() {
   const location = useLocation()
   const book = getBook(id)
   const quotes = listQuotesByBook(id)
+  useDocumentTitle(book ? book.title : '책을 찾지 못했습니다')
 
   if (!book) {
     return (

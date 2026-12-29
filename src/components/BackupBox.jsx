@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   downloadBackup,
   getBackupReminder,
+  getBackupSizeBytes,
   getBackupState,
   getBackupVersion,
   markBackupDone,
   snoozeBackup,
   subscribeBackup,
 } from '../lib/backup.js'
-import { formatDateTime } from '../lib/format.js'
+import { formatBytes, formatDateTime } from '../lib/format.js'
 import { getSnapshot, importJson, mergeJson } from '../lib/storage.js'
 import { useLibrary } from '../lib/useLibrary.js'
 
@@ -23,6 +24,10 @@ export default function BackupBox() {
   const [expanded, setExpanded] = useState(false)
   const lastBackup = formatDateTime(getBackupState().at)
   const reminder = getBackupReminder()
+  const { books, quotes } = getSnapshot()
+  const bookCount = books.length
+  const quoteCount = quotes.length
+  const sizeLabel = expanded ? formatBytes(getBackupSizeBytes()) : ''
 
   useEffect(() => {
     if (!message) return
@@ -41,33 +46,29 @@ export default function BackupBox() {
     fileRef.current?.click()
   }
 
-  function onFile(event) {
+  async function onFile(event) {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
     const picked = mode.current
-    const reader = new FileReader()
-    reader.onload = () => {
-      try {
-        const json = String(reader.result)
-        if (picked === 'replace') {
-          importJson(json)
-          markBackupDone()
-          setMessage('덮어썼습니다.')
-          return
-        }
-        const report = mergeJson(json)
-        if (report.books + report.quotes === 0) {
-          setMessage('새로 들어온 것이 없습니다. 모두 이미 갖고 있습니다.')
-          return
-        }
-        const skipped = report.skipped ? ` (${report.skipped}개는 이미 있어 건너뜀)` : ''
-        setMessage(`책 ${report.books}권, 문구 ${report.quotes}개를 더했습니다.${skipped}`)
-      } catch {
-        setMessage('가져오기에 실패했습니다. 백업 파일이 맞는지 확인하세요.')
+    try {
+      const json = await file.text()
+      if (picked === 'replace') {
+        importJson(json)
+        markBackupDone()
+        setMessage('덮어썼습니다.')
+        return
       }
+      const report = mergeJson(json)
+      if (report.books + report.quotes === 0) {
+        setMessage('새로 들어온 것이 없습니다. 모두 이미 갖고 있습니다.')
+        return
+      }
+      const skipped = report.skipped ? ` (${report.skipped}개는 이미 있어 건너뜀)` : ''
+      setMessage(`책 ${report.books}권, 문구 ${report.quotes}개를 더했습니다.${skipped}`)
+    } catch {
+      setMessage('가져오기에 실패했습니다. 백업 파일이 맞는지 확인하세요.')
     }
-    reader.readAsText(file)
   }
 
   return (
@@ -87,6 +88,9 @@ export default function BackupBox() {
 
       {expanded && (
         <>
+          <p className="hint">
+            저장 데이터: 책 {bookCount}권 · 문구 {quoteCount}개 ({sizeLabel})
+          </p>
           {lastBackup && <p className="hint">최근 백업: {lastBackup}</p>}
           {reminder && (
             <div className="notice" role="status">
@@ -105,7 +109,7 @@ export default function BackupBox() {
             </div>
           )}
           <div className="row">
-            <button type="button" onClick={onExport}>
+            <button type="button" onClick={onExport} disabled={quoteCount === 0}>
               JSON 내보내기
             </button>
             <button type="button" className="primary" onClick={() => pickFile('merge')}>
@@ -116,7 +120,7 @@ export default function BackupBox() {
           <input
             ref={fileRef}
             type="file"
-            accept="application/json"
+            accept="application/json,.json"
             hidden
             onChange={onFile}
           />
@@ -124,11 +128,15 @@ export default function BackupBox() {
           {askReplace ? (
             <div className="notice notice-alert">
               <p>
-                지금 있는 문구 {getSnapshot().quotes.length}개를 모두 삭제하고 백업 파일의
+                지금 있는 문구 {quoteCount}개를 모두 삭제하고 백업 파일의
                 내용으로 완전히 교체합니다. 이 작업은 되돌릴 수 없습니다.
               </p>
               <div className="row">
-                <button type="button" className="primary" onClick={() => pickFile('replace')}>
+                <button
+                  type="button"
+                  className="primary danger-btn"
+                  onClick={() => pickFile('replace')}
+                >
                   모든 데이터 삭제하고 복원하기
                 </button>
                 <button type="button" onClick={() => setAskReplace(false)}>

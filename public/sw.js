@@ -1,6 +1,6 @@
 // 설치형 앱(공유 메뉴 등록)과 오프라인 실행을 위한 최소 서비스 워커.
 // 빌드 산출물 이름을 미리 알 수 없으므로, 받아온 응답을 그때그때 캐시에 넣는다.
-const CACHE = 'book-kansyo-v3'
+const CACHE = 'book-kansyo-v4'
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/app-icon.svg', '/icon-192.png']
 
 self.addEventListener('install', (event) => {
@@ -42,6 +42,10 @@ async function handleAsset(request, event) {
 
   const fetchAndCache = fetch(request)
     .then(async (response) => {
+      const contentType = response.headers.get('content-type') || ''
+      if (isHashedAsset && contentType.includes('text/html')) {
+        return cached ?? Response.error()
+      }
       if (response.ok && response.type === 'basic') {
         const cache = await caches.open(CACHE)
         cache.put(request, response.clone())

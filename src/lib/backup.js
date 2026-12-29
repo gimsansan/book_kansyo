@@ -104,14 +104,27 @@ export function getBackupReminder(now = Date.now()) {
   })
 }
 
+export function formatBackupFilename(date = new Date()) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `book-kansyo-${year}-${month}-${day}.json`
+}
+
+export function getBackupSizeBytes() {
+  const json = exportJson()
+  return typeof TextEncoder !== 'undefined'
+    ? new TextEncoder().encode(json).length
+    : json.length
+}
+
 export function downloadBackup() {
-  const stamp = new Date().toISOString().slice(0, 10)
   const blob = new Blob([exportJson()], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `book-kansyo-${stamp}.json`
+  link.download = formatBackupFilename()
   link.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
   markBackupDone()
 }

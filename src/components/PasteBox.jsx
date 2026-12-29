@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { resolvePasteDraft } from '../lib/parseShare.js'
 import { addQuote } from '../lib/storage.js'
 
@@ -8,35 +8,51 @@ export default function PasteBox({
   initialDraft = null,
   label,
   onAdded = null,
+  collapseRawOnParse = false,
 }) {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const [raw, setRaw] = useState(initialRaw)
   const [draft, setDraft] = useState(() => resolvePasteDraft(initialRaw, initialDraft))
+  const [rawExpanded, setRawExpanded] = useState(() => {
+    if (!collapseRawOnParse) return true
+    const parsed = resolvePasteDraft(initialRaw, initialDraft)
+    return !(parsed?.ok && !parsed.fromBook)
+  })
   const [message, setMessage] = useState('')
+  const [duplicateBook, setDuplicateBook] = useState(null)
 
   useEffect(() => {
     if (!message) return
-    const timer = setTimeout(() => setMessage(''), 3000)
+    const delay = duplicateBook ? 6000 : 3000
+    const timer = setTimeout(() => {
+      setMessage('')
+      setDuplicateBook(null)
+    }, delay)
     return () => clearTimeout(timer)
-  }, [message])
+  }, [message, duplicateBook])
 
   function onChange(value) {
     setRaw(value)
     setMessage('')
+    setDuplicateBook(null)
     setDraft(resolvePasteDraft(value, initialDraft))
   }
 
   function onSave() {
     if (!draft || !draft.text.trim()) {
       setMessage('본문이 비어 있습니다.')
+      setDuplicateBook(null)
       return
     }
     if (!draft.title.trim()) {
       setMessage('제목을 입력하세요.')
+      setDuplicateBook(null)
       return
     }
     if (!draft.author.trim()) {
       setMessage('저자를 입력하세요.')
+      setDuplicateBook(null)
       return
     }
     const result = addQuote({
@@ -47,10 +63,12 @@ export default function PasteBox({
     })
     if (result.duplicate) {
       setMessage('이미 저장한 문구입니다.')
+      setDuplicateBook(result.book ?? null)
       return
     }
     setRaw('')
     setDraft(resolvePasteDraft('', initialDraft))
+    setDuplicateBook(null)
     setMessage('저장했습니다.')
     if (onAdded) onAdded(result)
     if (!initialDraft) navigate(`/book/${result.book.id}`)
@@ -58,15 +76,17 @@ export default function PasteBox({
 
   return (
     <section className="panel">
-      <label className="field">
-        <span>{label ?? '책에서 공유한 문구'}</span>
-        <textarea
-          value={raw}
-          rows={4}
-          placeholder="공유 텍스트를 붙여넣으세요."
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </label>
+      {rawExpanded && (
+        <label className="field">
+          <span>{label ?? '책에서 공유한 문구'}</span>
+          <textarea
+            value={raw}
+            rows={4}
+            placeholder="공유 텍스트를 붙여넣으세요."
+            onChange={(event) => onChange(event.target.value)}
+          />
+        </label>
+      )}
 
       {draft && (
         <div className="preview">
@@ -107,18 +127,47 @@ export default function PasteBox({
               }
             />
           </label>
-          <button
-            type="button"
-            className="primary"
-            onClick={onSave}
-            disabled={!draft.title.trim() || !draft.author.trim()}
-          >
-            저장
-          </button>
+          <div className="row">
+            <button
+              type="button"
+              className="primary"
+              onClick={onSave}
+              disabled={!draft.title.trim() || !draft.author.trim()}
+            >
+              저장
+            </button>
+            {!rawExpanded && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setRawExpanded(true)}
+              >
+                원본 텍스트 보기
+              </button>
+            )}
+            {collapseRawOnParse && rawExpanded && draft.ok && !draft.fromBook && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setRawExpanded(false)}
+              >
+                원본 텍스트 숨기기
+              </button>
+            )}
+          </div>
         </div>
       )}
 
-      {message && <p className="status">{message}</p>}
+      {message && (
+        <div className="status" role="status">
+          <span>{message}</span>
+          {duplicateBook && pathname !== `/book/${duplicateBook.id}` && (
+            <Link to={`/book/${duplicateBook.id}`} className="status-link">
+              "{duplicateBook.title}" 보러가기 →
+            </Link>
+          )}
+        </div>
+      )}
     </section>
   )
 }

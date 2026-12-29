@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --surface-100: #f5ede0;
   --surface-200: #fffdf6;
   --surface-300: #fff9ee;
@@ -6,16 +7,22 @@
   --muted: #7a6a5a;
   --line: #e8d8c0;
   --brand: #8b2e1a;
+  --brand-hover: #a33520;
+  --brand-bg: #8b2e1a;
+  --brand-bg-hover: #a33520;
   --brand-ink: #fff4ee;
   --brand-subtle: #fdf0eb;
   --gold: #c9902a;
   --gold-subtle: #fdf3d8;
+  --danger: #b33927;
+  --danger-bg: #b33927;
+  --danger-bg-hover: #962e1e;
   --shadow-sm: 0 2px 8px rgba(60, 30, 10, 0.07);
   --shadow-md: 0 6px 24px rgba(60, 30, 10, 0.1);
   --shadow-lg: 0 12px 40px rgba(60, 30, 10, 0.14);
   --sans: "IBM Plex Sans KR", "Malgun Gothic", sans-serif;
   --serif: "Noto Serif KR", "Source Serif 4", "Batang", serif;
-  --display: "Playfair Display", "Source Serif 4", serif;
+  --display: var(--serif);
   --radius-sm: 10px;
   --radius-md: 16px;
   --radius-lg: 22px;
@@ -25,6 +32,30 @@
   font-family: var(--sans);
   font-size: 16px;
   line-height: 1.6;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-100: #181310;
+  --surface-200: #231c18;
+  --surface-300: #2e251f;
+  --ink: #f2e7d8;
+  --muted: #b5a392;
+  --line: #3d3129;
+  --brand: #df6b52;
+  --brand-hover: #ec826b;
+  --brand-bg: #a33722;
+  --brand-bg-hover: #ba432b;
+  --brand-ink: #fff4ee;
+  --brand-subtle: #341f1a;
+  --gold: #e0a944;
+  --gold-subtle: #332919;
+  --danger: #ef7b6a;
+  --danger-bg: #b83c2b;
+  --danger-bg-hover: #ce4836;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 6px 24px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.46);
 }
 
 * {
@@ -38,6 +69,13 @@ body {
   background:
     radial-gradient(ellipse at 20% 0%, rgba(201, 144, 42, 0.08) 0%, transparent 50%),
     radial-gradient(ellipse at 80% 100%, rgba(139, 46, 26, 0.06) 0%, transparent 50%),
+    var(--surface-100);
+}
+
+:root[data-theme="dark"] body {
+  background:
+    radial-gradient(ellipse at 20% 0%, rgba(224, 169, 68, 0.08) 0%, transparent 50%),
+    radial-gradient(ellipse at 80% 100%, rgba(163, 55, 34, 0.12) 0%, transparent 50%),
     var(--surface-100);
 }
 
@@ -83,16 +121,16 @@ button:disabled {
 }
 
 button.primary {
-  background: var(--brand);
+  background: var(--brand-bg);
   color: var(--brand-ink);
-  border-color: var(--brand);
+  border-color: var(--brand-bg);
   box-shadow: 0 4px 14px rgba(139, 46, 26, 0.28);
   font-weight: 600;
 }
 
 button.primary:hover:not(:disabled) {
-  background: #a33520;
-  border-color: #a33520;
+  background: var(--brand-bg-hover);
+  border-color: var(--brand-bg-hover);
   box-shadow: 0 6px 20px rgba(139, 46, 26, 0.36);
 }
 
@@ -128,7 +166,7 @@ a {
 }
 
 a:hover {
-  color: #a33520;
+  color: var(--brand-hover);
 }
 
 .app {
@@ -158,7 +196,7 @@ a:hover {
   margin: 0;
   font-family: var(--display);
   font-size: 1.85rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ink);
   letter-spacing: -0.01em;
 }
@@ -177,7 +215,28 @@ a:hover {
 
 .top nav {
   display: flex;
+  align-items: center;
   gap: 0.2rem;
+}
+
+.theme-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 0;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.15rem;
+  line-height: 1;
+  box-shadow: none;
+}
+
+.theme-toggle:hover:not(:disabled) {
+  background: var(--surface-300);
+  border: 0;
+  color: var(--ink);
+  box-shadow: none;
 }
 
 .top nav a {
@@ -307,6 +366,19 @@ select:focus {
   box-shadow: 0 0 0 3px rgba(201, 144, 42, 0.12);
 }
 
+:focus-visible {
+  outline: 2.5px solid var(--gold);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(201, 144, 42, 0.22);
+}
+
 input,
 select {
   min-height: 44px;
@@ -347,6 +419,18 @@ textarea {
   line-height: 1.7;
 }
 
+.preview {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 0.9rem;
+  border-top: 1px dashed var(--line);
+}
+
+.panel > .preview:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
 .status {
   margin: 0;
   padding: 0.55rem 0.9rem;
@@ -357,9 +441,19 @@ textarea {
   font-size: 0.88rem;
   font-weight: 500;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 0.35rem 0.7rem;
   align-self: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
   animation: status-fade-in 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.status-link {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 @keyframes status-fade-in {
@@ -375,6 +469,12 @@ textarea {
   position: relative;
   overflow: hidden;
   box-shadow: 0 8px 28px rgba(139, 46, 26, 0.3);
+}
+
+:root[data-theme="dark"] .hero-banner {
+  background: linear-gradient(135deg, #5e1f12 0%, #3f150c 60%, #260d07 100%);
+  border: 1px solid rgba(224, 169, 68, 0.22);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
 }
 
 .hero-banner::before {
@@ -467,6 +567,8 @@ textarea {
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .hero-book {
@@ -476,6 +578,11 @@ textarea {
   align-items: center;
   gap: 6px;
   transition: color 0.15s ease;
+}
+
+.hero-book span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .hero-arrow {
@@ -509,14 +616,33 @@ textarea {
   border-right: 1px solid var(--line);
 }
 
+a.stat-item {
+  color: inherit;
+  display: block;
+  transition: background 0.15s ease;
+}
+
+a.stat-item:hover {
+  background: var(--surface-300);
+  color: inherit;
+}
+
+a.stat-item:focus-visible {
+  outline-offset: -3px;
+}
+
 .stat-item:last-child {
   border-right: none;
+}
+
+#books-section {
+  scroll-margin-top: 5.5rem;
 }
 
 .stat-num {
   font-family: var(--display);
   font-size: 1.6rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--brand);
   line-height: 1;
   display: block;
@@ -550,7 +676,7 @@ textarea {
 
 .book-list a {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 0.2rem 0.8rem;
   padding: 1rem 1.2rem;
   color: inherit;
@@ -561,7 +687,7 @@ textarea {
 
 .book-spine {
   grid-column: 1;
-  grid-row: 1 / span 2;
+  grid-row: 1 / span 3;
   width: 8px;
   border-radius: 3px;
   align-self: stretch;
@@ -579,12 +705,16 @@ textarea {
   font-size: 1.08rem;
   font-weight: 600;
   grid-column: 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .book-list span {
   grid-column: 2;
   color: var(--muted);
   font-size: 0.88rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .book-list time {
@@ -599,7 +729,7 @@ textarea {
   align-self: center;
   font-style: normal;
   color: var(--gold);
-  font-weight: 700;
+  font-weight: 600;
   font-family: var(--display);
   font-size: 1.1rem;
 }
@@ -630,6 +760,8 @@ textarea {
   color: var(--ink);
   padding-left: 1rem;
   border-left: 3px solid var(--gold);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .quote-meta {
@@ -640,6 +772,11 @@ textarea {
   margin: 0.8rem 0 0.4rem;
   color: var(--muted);
   font-size: 0.83rem;
+}
+
+.quote-meta a {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .saved-badge {
@@ -720,6 +857,37 @@ textarea {
   border-top: 1px solid var(--line);
 }
 
+.quote-tools-primary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.2rem;
+}
+
+.quote-tools-secondary {
+  display: contents;
+}
+
+.quote-tools-secondary-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+  margin-right: auto;
+}
+
+.quote-more-toggle {
+  display: none;
+  font-size: 1.2rem;
+  line-height: 1;
+  padding: 0;
+}
+
+.quote-more-toggle.is-open {
+  color: var(--brand);
+  font-weight: 600;
+}
+
 .quote-tools-left,
 .quote-tools-right {
   display: flex;
@@ -797,6 +965,8 @@ textarea {
 .book-head-info {
   display: grid;
   gap: 0.25rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .book-title {
@@ -806,18 +976,36 @@ textarea {
   color: var(--ink);
   letter-spacing: 0;
   text-transform: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .book-author {
   margin: 0;
   color: var(--muted);
   font-size: 0.95rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.book-add-wrap {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.book-add-toggle {
+  justify-self: start;
 }
 
 .pagination {
   align-items: center;
   justify-content: center;
   margin-top: 0.8rem;
+}
+
+.pagination-info {
+  margin: 0 0.5rem;
+  font-size: 0.9rem;
 }
 
 .search-results {
@@ -828,16 +1016,6 @@ textarea {
 
 .search-results.is-stale {
   opacity: 0.65;
-}
-
-.book-filter {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.book-filter input {
-  flex: 1;
 }
 
 .empty-search {
@@ -928,21 +1106,21 @@ textarea {
 }
 
 button.primary.danger-btn {
-  background: #b33927;
-  border-color: #b33927;
+  background: var(--danger-bg);
+  border-color: var(--danger-bg);
 }
 
 button.primary.danger-btn:hover:not(:disabled) {
-  background: #962e1e;
-  border-color: #962e1e;
+  background: var(--danger-bg-hover);
+  border-color: var(--danger-bg-hover);
 }
 
 .delete-book-btn {
-  color: #b33927;
+  color: var(--danger);
 }
 
 .delete-confirm {
-  color: #b33927;
+  color: var(--danger);
   font-weight: 600;
 }
 
@@ -1016,6 +1194,8 @@ mark {
   margin: 1.2rem 0 0.5rem;
   padding-bottom: 0.4rem;
   border-bottom: 1.5px solid var(--line);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .fav-group-title a {
@@ -1036,8 +1216,53 @@ mark {
   }
 }
 
+@media (max-width: 560px) {
+  .quote-tools {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+  }
+
+  .quote-tools-primary {
+    width: 100%;
+  }
+
+  .quote-more-toggle {
+    display: inline-flex;
+  }
+
+  .quote-tools-secondary {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    padding-top: 0.35rem;
+    border-top: 1px dashed var(--line);
+  }
+
+  .quote-tools-secondary.is-open {
+    display: flex;
+  }
+}
+
 @media (max-width: 480px) {
   .nav-label-fav {
     display: none;
+  }
+
+  .top nav a {
+    padding: 0.2rem 0.6rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
