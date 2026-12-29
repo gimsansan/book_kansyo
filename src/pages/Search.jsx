@@ -1,4 +1,4 @@
-import { useDeferredValue } from 'react'
+import { useDeferredValue, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import QuoteList from '../components/QuoteList.jsx'
 import SearchBar from '../components/SearchBar.jsx'
@@ -9,7 +9,15 @@ import { useLibrary } from '../lib/useLibrary.js'
 export default function Search() {
   useLibrary()
   const [searchParams, setSearchParams] = useSearchParams()
-  const query = searchParams.get('q') ?? ''
+  const urlQuery = searchParams.get('q') ?? ''
+  const [query, setQuery] = useState(urlQuery)
+  const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery)
+
+  if (urlQuery !== prevUrlQuery) {
+    setPrevUrlQuery(urlQuery)
+    setQuery(urlQuery)
+  }
+
   const deferredQuery = useDeferredValue(query)
   const trimmedInput = query.trim()
   useDocumentTitle(trimmedInput ? `"${trimmedInput}" 검색` : '검색')
@@ -19,6 +27,7 @@ export default function Search() {
   const isStale = trimmedInput !== trimmedDeferred
 
   function onChange(next) {
+    setQuery(next)
     if (next) setSearchParams({ q: next }, { replace: true })
     else setSearchParams({}, { replace: true })
   }

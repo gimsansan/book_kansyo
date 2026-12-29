@@ -134,7 +134,7 @@ button.primary:hover:not(:disabled) {
   box-shadow: 0 6px 20px rgba(139, 46, 26, 0.36);
 }
 
-button.text-button {
+.text-button {
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -148,7 +148,7 @@ button.text-button {
   font-weight: 400;
 }
 
-button.text-button:hover:not(:disabled) {
+.text-button:hover:not(:disabled) {
   background: transparent;
   color: var(--ink);
   border: 0;
@@ -186,7 +186,7 @@ a:hover {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: color-mix(in srgb, var(--surface-100) 92%, transparent);
+  background: color-mix(in srgb, var(--surface-100) 97%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
