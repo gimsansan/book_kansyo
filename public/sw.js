@@ -1,6 +1,6 @@
 // 설치형 앱(공유 메뉴 등록)과 오프라인 실행을 위한 최소 서비스 워커.
 // 빌드 산출물 이름을 미리 알 수 없으므로, 받아온 응답을 그때그때 캐시에 넣는다.
-const CACHE = 'book-kansyo-v2'
+const CACHE = 'book-kansyo-v3'
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/app-icon.svg', '/icon-192.png']
 
 self.addEventListener('install', (event) => {

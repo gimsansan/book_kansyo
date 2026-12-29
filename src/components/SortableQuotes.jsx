@@ -18,7 +18,7 @@ import { CSS } from '@dnd-kit/utilities'
 import QuoteItem from './QuoteItem.jsx'
 import { reorderQuotes } from '../lib/storage.js'
 
-function SortableQuote({ quote }) {
+function SortableQuote({ quote, onMoved }) {
   const {
     attributes,
     listeners,
@@ -41,13 +41,14 @@ function SortableQuote({ quote }) {
       <QuoteItem
         quote={quote}
         dragHandle={{ attributes, listeners, setActivatorNodeRef }}
+        onMoved={onMoved}
       />
     </div>
   )
 }
 
-// 같은 책 안에서 순서만 바꾼다 (다른 책으로 옮기기는 지원하지 않음)
-export default function SortableQuotes({ bookId, quotes }) {
+// 같은 책 안에서 드래그 순서만 바꾼다 (책 옮기기는 카드 내 선택 UI로 처리)
+export default function SortableQuotes({ bookId, quotes, onMoved = null }) {
   // 마우스와 손가락을 따로 둔다.
   // 마우스는 6px만 움직이면 바로 시작하고,
   // 손가락은 0.2초 눌러야 시작한다. 그 사이에 8px 넘게 움직이면
@@ -88,7 +89,7 @@ export default function SortableQuotes({ bookId, quotes }) {
       >
         <div className="quote-list">
           {quotes.map((quote) => (
-            <SortableQuote key={quote.id} quote={quote} />
+            <SortableQuote key={quote.id} quote={quote} onMoved={onMoved} />
           ))}
         </div>
       </SortableContext>

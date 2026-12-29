@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Highlight from './Highlight.jsx'
-import { deleteQuote, updateQuote } from '../lib/storage.js'
+import { deleteQuote, listBooks, moveQuoteToBook, updateQuote } from '../lib/storage.js'
 
 const AUTOSAVE_MS = 400
 const SAVED_BADGE_MS = 1600
@@ -22,6 +22,7 @@ export default function QuoteItem({
   showBook = false,
   compact = false,
   dragHandle = null,
+  onMoved = null,
 }) {
   const [draftPage, setDraftPage] = useState(null)
   const [draftNote, setDraftNote] = useState(null)
@@ -30,6 +31,9 @@ export default function QuoteItem({
   const [expanded, setExpanded] = useState(false)
   const [saved, setSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [movingBook, setMovingBook] = useState(false)
+  const [targetBookId, setTargetBookId] = useState('')
+  const [moveError, setMoveError] = useState('')
 
   const pageTimerRef = useRef(null)
   const noteTimerRef = useRef(null)
@@ -42,6 +46,10 @@ export default function QuoteItem({
   const setHandleRef = dragHandle?.setActivatorNodeRef
   const showEditFields = !compact || expanded
   const hasMetaNote = Boolean(quote.page || quote.note)
+  const otherBooks = listBooks('title').filter((book) => book.id !== quote.book_id)
+  const resolvedTargetBookId = otherBooks.some((book) => book.id === targetBookId)
+    ? targetBookId
+    : (otherBooks[0]?.id ?? '')
 
   function flashSaved() {
     clearTimeout(savedTimerRef.current)
@@ -143,6 +151,33 @@ export default function QuoteItem({
     } else {
       setConfirmDelete(true)
     }
+  }
+
+  function toggleMoveBook() {
+    if (movingBook) {
+      setMovingBook(false)
+      setMoveError('')
+    } else {
+      setTargetBookId(otherBooks[0]?.id ?? '')
+      setMoveError('')
+      setConfirmDelete(false)
+      setMovingBook(true)
+    }
+  }
+
+  function onMoveSubmit(event) {
+    event.preventDefault()
+    if (draftPage !== null) commitPage(draftPage)
+    if (draftNote !== null) commitNote(draftNote)
+    if (!resolvedTargetBookId) return
+    const result = moveQuoteToBook(quote.id, resolvedTargetBookId)
+    if (!result.ok) {
+      setMoveError(result.error)
+      return
+    }
+    setMovingBook(false)
+    setMoveError('')
+    if (onMoved) onMoved(result)
   }
 
   return (
@@ -275,6 +310,11 @@ export default function QuoteItem({
               문구 수정
             </button>
           )}
+          {otherBooks.length > 0 && (
+            <button type="button" className="text-button" onClick={toggleMoveBook}>
+              {movingBook ? '옮기기 닫기' : '책 옮기기'}
+            </button>
+          )}
         </div>
         <div className="quote-tools-right">
           {confirmDelete ? (
@@ -297,6 +337,44 @@ export default function QuoteItem({
           )}
         </div>
       </div>
+
+      {movingBook && otherBooks.length > 0 && (
+        <form className="quote-move-box" onSubmit={onMoveSubmit}>
+          <label className="field">
+            <span>옮길 책</span>
+            <select
+              aria-label="옮길 책 선택"
+              value={resolvedTargetBookId}
+              onChange={(event) => {
+                setTargetBookId(event.target.value)
+                setMoveError('')
+              }}
+            >
+              {otherBooks.map((book) => (
+                <option key={book.id} value={book.id}>
+                  {book.title}
+                  {book.author ? ` · ${book.author}` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="row">
+            <button type="submit" className="primary">
+              옮기기
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMovingBook(false)
+                setMoveError('')
+              }}
+            >
+              취소
+            </button>
+          </div>
+          {moveError && <p className="status">{moveError}</p>}
+        </form>
+      )}
     </article>
   )
 }

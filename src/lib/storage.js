@@ -344,13 +344,123 @@ export function updateBook(id, { title, author }) {
     (book) =>
       book.id !== id && book.title === nextTitle && book.author === nextAuthor,
   )
-  if (other) return { ok: false, error: '같은 제목·저자의 책이 이미 있어요.' }
+  if (other) {
+    return {
+      ok: false,
+      error: '같은 제목·저자의 책이 이미 있어요.',
+      duplicateBook: other,
+    }
+  }
 
   const books = snapshot.books.map((book) =>
     book.id === id ? { ...book, title: nextTitle, author: nextAuthor } : book,
   )
   emit({ books, quotes: snapshot.quotes })
   return { ok: true }
+}
+
+export function moveQuoteToBook(quoteId, targetBookId) {
+  const quote = snapshot.quotes.find((item) => item.id === quoteId)
+  if (!quote) return { ok: false, error: '문구를 찾을 수 없어요.' }
+
+  const targetBook = snapshot.books.find((item) => item.id === targetBookId)
+  if (!targetBook) return { ok: false, error: '대상 책을 찾을 수 없어요.' }
+
+  if (quote.book_id === targetBookId) {
+    return { ok: true, moved: false, sourceDeleted: false, targetBookId }
+  }
+
+  const body = quote.text.trim()
+  const duplicate = snapshot.quotes.find(
+    (item) => item.book_id === targetBookId && item.text.trim() === body,
+  )
+  if (duplicate) {
+    return { ok: false, error: '대상 책에 같은 문구가 이미 있어요.' }
+  }
+
+  const sourceBookId = quote.book_id
+  const targetSiblings = orderedQuotes(
+    snapshot.quotes.filter((item) => item.book_id === targetBookId),
+  )
+  const targetRank = new Map(targetSiblings.map((item, index) => [item.id, index]))
+
+  const quotes = snapshot.quotes.map((item) => {
+    if (item.id === quoteId) {
+      return {
+        ...item,
+        book_id: targetBookId,
+        position: targetSiblings.length,
+      }
+    }
+    if (targetRank.has(item.id)) {
+      return { ...item, position: targetRank.get(item.id) }
+    }
+    return item
+  })
+
+  const sourceHasRemaining = quotes.some((item) => item.book_id === sourceBookId)
+  const books = sourceHasRemaining
+    ? snapshot.books
+    : snapshot.books.filter((book) => book.id !== sourceBookId)
+
+  emit({ books, quotes })
+  return {
+    ok: true,
+    moved: true,
+    sourceDeleted: !sourceHasRemaining,
+    targetBookId,
+  }
+}
+
+export function mergeBooks(sourceBookId, targetBookId) {
+  if (!sourceBookId || !targetBookId || sourceBookId === targetBookId) {
+    return { ok: false, error: '같은 책끼리는 합칠 수 없어요.' }
+  }
+
+  const source = snapshot.books.find((book) => book.id === sourceBookId)
+  const target = snapshot.books.find((book) => book.id === targetBookId)
+  if (!source || !target) {
+    return { ok: false, error: '합칠 책을 찾을 수 없어요.' }
+  }
+
+  const targetQuotes = orderedQuotes(
+    snapshot.quotes.filter((item) => item.book_id === targetBookId),
+  ).map((item, index) => ({ ...item, position: index }))
+
+  const seenText = new Set(targetQuotes.map((item) => item.text.trim()))
+  const sourceQuotes = orderedQuotes(
+    snapshot.quotes.filter((item) => item.book_id === sourceBookId),
+  )
+
+  let nextPosition = targetQuotes.length
+  let moved = 0
+  let skipped = 0
+  const movedQuotes = []
+
+  for (const item of sourceQuotes) {
+    const key = item.text.trim()
+    if (seenText.has(key)) {
+      skipped += 1
+      continue
+    }
+    seenText.add(key)
+    movedQuotes.push({
+      ...item,
+      book_id: targetBookId,
+      position: nextPosition,
+    })
+    nextPosition += 1
+    moved += 1
+  }
+
+  const otherQuotes = snapshot.quotes.filter(
+    (item) => item.book_id !== sourceBookId && item.book_id !== targetBookId,
+  )
+  const books = snapshot.books.filter((book) => book.id !== sourceBookId)
+  const quotes = [...otherQuotes, ...targetQuotes, ...movedQuotes]
+
+  emit({ books, quotes })
+  return { ok: true, moved, skipped, targetBookId }
 }
 
 export function searchQuotes(query) {

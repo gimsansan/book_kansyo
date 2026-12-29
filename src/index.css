@@ -43,7 +43,8 @@ body {
 
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
   color: inherit;
 }
@@ -280,12 +281,14 @@ h2 {
 
 input,
 textarea,
+select,
 button {
   scroll-margin-top: 5.5rem;
 }
 
 input,
-textarea {
+textarea,
+select {
   width: 100%;
   border: 1.5px solid var(--line);
   background: var(--surface-200);
@@ -295,13 +298,15 @@ textarea {
 }
 
 input:focus,
-textarea:focus {
+textarea:focus,
+select:focus {
   outline: none;
   border-color: var(--gold);
   box-shadow: 0 0 0 3px rgba(201, 144, 42, 0.12);
 }
 
-input {
+input,
+select {
   min-height: 44px;
 }
 
@@ -679,6 +684,32 @@ textarea {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.2rem;
+}
+
+.quote-move-box {
+  margin-top: 0.75rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-300);
+  display: grid;
+  gap: 0.65rem;
+}
+
+.merge-confirm {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--gold);
+  border-radius: var(--radius-md);
+  background: var(--gold-subtle);
+  display: grid;
+  gap: 0.7rem;
+}
+
+.merge-confirm p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink);
 }
 
 .section-head {

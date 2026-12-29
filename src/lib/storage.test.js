@@ -45,6 +45,7 @@ describe('quote order and move', () => {
 
     const result = storage.updateBook(second.book.id, { title: ' 책1 ', author: '저자' })
     expect(result.ok).toBe(false)
+    expect(result.duplicateBook.id).toBe(first.book.id)
     expect(storage.getBook(second.book.id).title).toBe('책2')
     expect(storage.listQuotesByBook(first.book.id)).toHaveLength(1)
     expect(storage.listQuotesByBook(second.book.id)).toHaveLength(1)
@@ -349,5 +350,141 @@ describe('데이터 안전 보강 — 정규화, 탭 동기화, 수정 시각', 
     expect(storage.searchQuotes('하라리 핵심')).toHaveLength(1)
     expect(storage.searchQuotes('하라리 없는단어')).toHaveLength(0)
     expect(storage.listFavoriteQuotes()).toHaveLength(1)
+  })
+})
+
+describe('moveQuoteToBook — 문구 책 바꾸기', () => {
+  beforeEach(() => {
+    for (const key of Object.keys(mem)) delete mem[key]
+    storage.importJson(JSON.stringify({ books: [], quotes: [] }))
+  })
+
+  it('다른 책으로 옮기면 대상 책 맨 뒤에 붙고 메타를 보존하며 원래 책은 유지된다', () => {
+    const src1 = storage.addQuote({ title: '원래 책', author: '저자A', text: '이동할 문구', raw: '원본' })
+    storage.addQuote({ title: '원래 책', author: '저자A', text: '남는 문구', raw: '' })
+    const dst = storage.addQuote({ title: '대상 책', author: '저자B', text: '기존 문구', raw: '' })
+
+    storage.updateQuote(src1.quote.id, { page: '42', note: '중요 메모', favorite: true })
+    const originalCreatedAt = storage.listQuotesByBook(src1.book.id)[0].created_at
+
+    const result = storage.moveQuoteToBook(src1.quote.id, dst.book.id)
+    expect(result).toEqual({
+      ok: true,
+      moved: true,
+      sourceDeleted: false,
+      targetBookId: dst.book.id,
+    })
+
+    expect(storage.getBook(src1.book.id)).not.toBeNull()
+    expect(storage.listQuotesByBook(src1.book.id).map((q) => q.text)).toEqual(['남는 문구'])
+
+    const movedList = storage.listQuotesByBook(dst.book.id)
+    expect(movedList.map((q) => q.text)).toEqual(['기존 문구', '이동할 문구'])
+    expect(movedList.map((q) => q.position)).toEqual([0, 1])
+    expect(movedList[1]).toMatchObject({
+      id: src1.quote.id,
+      page: '42',
+      note: '중요 메모',
+      favorite: true,
+      created_at: originalCreatedAt,
+    })
+  })
+
+  it('같은 책으로 옮기면 no-op이고 마지막 수정 시각을 바꾸지 않는다', () => {
+    const item = storage.addQuote({ title: '책', author: '저자', text: '문구', raw: '' })
+    storage.importJson(storage.exportJson())
+    expect(storage.getLastModified()).toBe('')
+
+    const result = storage.moveQuoteToBook(item.quote.id, item.book.id)
+    expect(result).toEqual({
+      ok: true,
+      moved: false,
+      sourceDeleted: false,
+      targetBookId: item.book.id,
+    })
+    expect(storage.getLastModified()).toBe('')
+  })
+
+  it('대상 책에 공백만 다른 동일 본문이 있으면 이동을 차단한다', () => {
+    const src = storage.addQuote({ title: '책A', author: '저자', text: '같은 문구', raw: '' })
+    const dst = storage.addQuote({ title: '책B', author: '저자', text: '  같은 문구  ', raw: '' })
+
+    const result = storage.moveQuoteToBook(src.quote.id, dst.book.id)
+    expect(result.ok).toBe(false)
+    expect(storage.listQuotesByBook(src.book.id)).toHaveLength(1)
+    expect(storage.listQuotesByBook(dst.book.id)).toHaveLength(1)
+  })
+
+  it('책의 마지막 문구를 옮기면 원래 책이 자동 삭제된다', () => {
+    const src = storage.addQuote({ title: '비워질 책', author: '저자', text: '유일 문구', raw: '' })
+    const dst = storage.addQuote({ title: '받는 책', author: '저자', text: '기존 문구', raw: '' })
+
+    const result = storage.moveQuoteToBook(src.quote.id, dst.book.id)
+    expect(result).toEqual({
+      ok: true,
+      moved: true,
+      sourceDeleted: true,
+      targetBookId: dst.book.id,
+    })
+    expect(storage.getBook(src.book.id)).toBeNull()
+    expect(storage.listQuotesByBook(dst.book.id).map((q) => q.text)).toEqual([
+      '기존 문구',
+      '유일 문구',
+    ])
+  })
+
+  it('없는 문구 또는 없는 대상 책이면 실패를 반환한다', () => {
+    const item = storage.addQuote({ title: '책', author: '저자', text: '문구', raw: '' })
+    expect(storage.moveQuoteToBook('no-quote', item.book.id).ok).toBe(false)
+    expect(storage.moveQuoteToBook(item.quote.id, 'no-book').ok).toBe(false)
+  })
+})
+
+describe('mergeBooks — 책 합치기', () => {
+  beforeEach(() => {
+    for (const key of Object.keys(mem)) delete mem[key]
+    storage.importJson(JSON.stringify({ books: [], quotes: [] }))
+  })
+
+  it('원본 문구 순서를 보존해 대상 맨 뒤에 붙이고 중복은 건너뛴 뒤 원본 책을 삭제한다', () => {
+    const target = storage.addQuote({ title: '기준 책', author: '저자', text: '공통', raw: '' })
+    storage.addQuote({ title: '기준 책', author: '저자', text: '기준2', raw: '' })
+
+    const source = storage.addQuote({ title: '다른 판본', author: '저자', text: '첫번째', raw: '' })
+    const dup = storage.addQuote({ title: '다른 판본', author: '저자', text: '  공통  ', raw: '' })
+    const second = storage.addQuote({ title: '다른 판본', author: '저자', text: '두번째', raw: '' })
+
+    storage.updateQuote(source.quote.id, { page: '10', note: '메모1', favorite: true })
+    storage.reorderQuotes(source.book.id, [second.quote.id, dup.quote.id, source.quote.id])
+    const savedCreatedAt = storage.listQuotesByBook(source.book.id).find((q) => q.id === source.quote.id).created_at
+
+    const result = storage.mergeBooks(source.book.id, target.book.id)
+    expect(result).toEqual({
+      ok: true,
+      moved: 2,
+      skipped: 1,
+      targetBookId: target.book.id,
+    })
+
+    expect(storage.getBook(source.book.id)).toBeNull()
+    const merged = storage.listQuotesByBook(target.book.id)
+    expect(merged.map((q) => q.text)).toEqual(['공통', '기준2', '두번째', '첫번째'])
+    expect(merged.map((q) => q.position)).toEqual([0, 1, 2, 3])
+    expect(merged[3]).toMatchObject({
+      id: source.quote.id,
+      page: '10',
+      note: '메모1',
+      favorite: true,
+      created_at: savedCreatedAt,
+    })
+  })
+
+  it('자기 자신 병합이나 없는 책 ID는 실패를 반환하고 데이터를 건드리지 않는다', () => {
+    const item = storage.addQuote({ title: '책', author: '저자', text: '문구', raw: '' })
+    expect(storage.mergeBooks(item.book.id, item.book.id).ok).toBe(false)
+    expect(storage.mergeBooks(item.book.id, 'missing').ok).toBe(false)
+    expect(storage.mergeBooks('missing', item.book.id).ok).toBe(false)
+    expect(storage.listBooks()).toHaveLength(1)
+    expect(storage.listQuotesByBook(item.book.id)).toHaveLength(1)
   })
 })

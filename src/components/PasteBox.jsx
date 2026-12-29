@@ -30,6 +30,10 @@ export default function PasteBox({ initialRaw = '', initialDraft = null, label }
       setMessage('제목을 입력하세요.')
       return
     }
+    if (!draft.author.trim()) {
+      setMessage('저자를 입력하세요.')
+      return
+    }
     const result = addQuote({
       title: draft.title,
       author: draft.author,
@@ -63,7 +67,7 @@ export default function PasteBox({ initialRaw = '', initialDraft = null, label }
           <p className="hint">
             {draft.ok
               ? '책과 저자를 찾았습니다. 맞으면 저장하세요.'
-              : '형식을 못 찾았습니다. 제목을 입력해야 저장할 수 있습니다.'}
+              : '형식을 못 찾았습니다. 제목과 저자를 입력해야 저장할 수 있습니다.'}
           </p>
           <label className="field">
             <span>제목</span>
@@ -97,7 +101,7 @@ export default function PasteBox({ initialRaw = '', initialDraft = null, label }
             type="button"
             className="primary"
             onClick={onSave}
-            disabled={!draft.title.trim()}
+            disabled={!draft.title.trim() || !draft.author.trim()}
           >
             저장
           </button>
