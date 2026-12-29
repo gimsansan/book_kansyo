@@ -488,3 +488,99 @@ describe('mergeBooks — 책 합치기', () => {
     expect(storage.listQuotesByBook(item.book.id)).toHaveLength(1)
   })
 })
+
+describe('listBooks/searchQuotes 캐싱 및 filterBookQuotes', () => {
+  beforeEach(() => {
+    for (const key of Object.keys(mem)) delete mem[key]
+    storage.importJson(JSON.stringify({ books: [], quotes: [] }))
+  })
+
+  it('같은 스냅샷에서 listBooks는 정렬별 동일 참조를 반환하고 정렬 간 순서가 독립적이다', () => {
+    storage.importJson(
+      JSON.stringify({
+        books: [
+          { id: 'b-z', title: '하 책', author: '저자', created_at: '2026-01-01T00:00:00.000Z' },
+          { id: 'b-a', title: '가 책', author: '저자', created_at: '2026-01-02T00:00:00.000Z' },
+        ],
+        quotes: [
+          { id: 'q1', book_id: 'b-z', text: '최근 문구', created_at: '2026-01-10T00:00:00.000Z' },
+        ],
+      }),
+    )
+
+    const recent1 = storage.listBooks()
+    const recent2 = storage.listBooks('recent')
+    const title1 = storage.listBooks('title')
+    const title2 = storage.listBooks('title')
+    const created1 = storage.listBooks('created')
+
+    expect(recent1).toBe(recent2)
+    expect(title1).toBe(title2)
+    expect(Object.isFrozen(recent1)).toBe(true)
+    expect(recent1.map((b) => b.id)).toEqual(['b-z', 'b-a'])
+    expect(title1.map((b) => b.id)).toEqual(['b-a', 'b-z'])
+    expect(created1.map((b) => b.id)).toEqual(['b-a', 'b-z'])
+  })
+
+  it('데이터 변경(addQuote·updateBook·deleteQuote·syncFromStorage) 시 listBooks 캐시가 무효화된다', () => {
+    const first = storage.addQuote({ title: '책1', author: '저자', text: '하나', raw: '' })
+    const beforeAdd = storage.listBooks('title')
+
+    storage.addQuote({ title: '책2', author: '저자', text: '둘', raw: '' })
+    const afterAdd = storage.listBooks('title')
+    expect(afterAdd).not.toBe(beforeAdd)
+    expect(afterAdd).toHaveLength(2)
+
+    storage.updateBook(first.book.id, { title: '책가', author: '저자' })
+    const afterUpdate = storage.listBooks('title')
+    expect(afterUpdate).not.toBe(afterAdd)
+    expect(afterUpdate.map((b) => b.title)).toContain('책가')
+
+    storage.deleteQuote(first.quote.id)
+    const afterDelete = storage.listBooks('title')
+    expect(afterDelete).not.toBe(afterUpdate)
+    expect(afterDelete).toHaveLength(1)
+
+    mem['book-kansyo-v1'] = JSON.stringify({
+      books: [{ id: 'b-ext', title: '외부 책', author: '저자', created_at: '2026-01-01T00:00:00.000Z' }],
+      quotes: [],
+    })
+    storage.syncFromStorage()
+    const afterSync = storage.listBooks('title')
+    expect(afterSync).not.toBe(afterDelete)
+    expect(afterSync.map((b) => b.id)).toEqual(['b-ext'])
+  })
+
+  it('searchQuotes는 동등한 쿼리에서 동일 참조를 반환하고 스냅샷 변경 후 무효화된다', () => {
+    const { quote } = storage.addQuote({
+      title: '사피엔스',
+      author: '유발 하라리',
+      text: 'Cognitive Revolution',
+      raw: '',
+    })
+
+    const r1 = storage.searchQuotes('  Cognitive   revolution ')
+    const r2 = storage.searchQuotes('cognitive revolution')
+    expect(r1).toBe(r2)
+    expect(r1).toHaveLength(1)
+
+    storage.updateQuote(quote.id, { note: '수정 메모' })
+    const r3 = storage.searchQuotes('cognitive revolution')
+    expect(r3).not.toBe(r1)
+    expect(r3[0].note).toBe('수정 메모')
+  })
+
+  it('filterBookQuotes는 본문·메모·페이지를 AND 다중 키워드로 필터링하고 빈 쿼리는 원본을 반환한다', () => {
+    const quotes = [
+      { id: '1', text: 'Focus on Deep Work', page: '42', note: '집중 메모' },
+      { id: '2', text: 'Another quote', page: '108', note: 'Deep thought' },
+      { id: '3', text: 'Quiet evening', page: '7', note: '' },
+    ]
+
+    expect(storage.filterBookQuotes(quotes, '   ')).toBe(quotes)
+    expect(storage.filterBookQuotes(quotes, 'deep 42').map((q) => q.id)).toEqual(['1'])
+    expect(storage.filterBookQuotes(quotes, 'deep 집중').map((q) => q.id)).toEqual(['1'])
+    expect(storage.filterBookQuotes(quotes, 'DEEP').map((q) => q.id)).toEqual(['1', '2'])
+    expect(storage.filterBookQuotes(quotes, 'deep 999')).toEqual([])
+  })
+})

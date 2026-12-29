@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { evaluateReminder } from './backup.js'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  evaluateReminder,
+  getBackupVersion,
+  markBackupDone,
+  snoozeBackup,
+  subscribeBackup,
+} from './backup.js'
 
 const DAY = 24 * 60 * 60 * 1000
 const NOW = Date.parse('2026-10-08T00:00:00.000Z')
@@ -69,5 +75,25 @@ describe('evaluateReminder', () => {
         now: NOW,
       }),
     ).toBe(null)
+  })
+})
+
+describe('subscribeBackup', () => {
+  it('markBackupDone과 snoozeBackup 호출 시 리스너를 알리고 버전을 올린다', () => {
+    const listener = vi.fn()
+    const unsubscribe = subscribeBackup(listener)
+    const before = getBackupVersion()
+
+    markBackupDone(new Date(NOW))
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(getBackupVersion()).toBe(before + 1)
+
+    snoozeBackup(new Date(NOW))
+    expect(listener).toHaveBeenCalledTimes(2)
+    expect(getBackupVersion()).toBe(before + 2)
+
+    unsubscribe()
+    snoozeBackup(new Date(NOW))
+    expect(listener).toHaveBeenCalledTimes(2)
   })
 })

@@ -22,13 +22,3 @@ export async function requestPersist() {
     return false
   }
 }
-
-export async function estimateUsage() {
-  if (typeof navigator === 'undefined' || !navigator.storage?.estimate) return null
-  try {
-    const { usage, quota } = await navigator.storage.estimate()
-    return { usage: usage ?? 0, quota: quota ?? 0 }
-  } catch {
-    return null
-  }
-}

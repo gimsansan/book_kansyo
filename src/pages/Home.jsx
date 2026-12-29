@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import BackupBox from '../components/BackupBox.jsx'
 import BookList from '../components/BookList.jsx'
 import PasteBox from '../components/PasteBox.jsx'
@@ -20,29 +21,55 @@ const BOOK_SORTS = [
 export default function Home() {
   useLibrary()
   const [bookSort, setBookSort] = useState('recent')
+  const [heroIndex, setHeroIndex] = useState(0)
   const books = listBooks(bookSort)
   const recent = listRecentQuotes(5)
   const { quotes } = getSnapshot()
   const favorites = listFavoriteQuotes()
-  const heroQuote = favorites[0] ?? recent[0] ?? null
+  const heroPool = favorites.length > 0 ? favorites : recent
+  const safeHeroIndex = heroPool.length > 0 ? heroIndex % heroPool.length : 0
+  const heroQuote = heroPool[safeHeroIndex] ?? null
 
   return (
     <div className="stack">
       {/* 히어로 배너 */}
       {heroQuote && (
-        <div className="hero-banner">
-          <div className="hero-label">
-            {favorites.length > 0 ? '★ 즐겨찾기 문구' : '최근 문구'}
-          </div>
-          <blockquote className="hero-quote">"{heroQuote.text}"</blockquote>
-          {heroQuote.book && (
-            <div className="hero-book">
-              <span className="hero-dot" />
-              {heroQuote.book.title}
-              {heroQuote.book.author ? ` · ${heroQuote.book.author}` : ''}
+        <section
+          className="hero-banner"
+          aria-label={favorites.length > 0 ? '즐겨찾기 문구' : '최근 문구'}
+        >
+          <div className="hero-top">
+            <div className="hero-label">
+              {favorites.length > 0 ? '★ 즐겨찾기 문구' : '최근 문구'}
             </div>
+            {heroPool.length > 1 && (
+              <button
+                type="button"
+                className="hero-next-btn"
+                onClick={() => setHeroIndex((index) => index + 1)}
+              >
+                다른 문구 ({safeHeroIndex + 1}/{heroPool.length})
+              </button>
+            )}
+          </div>
+          {heroQuote.book ? (
+            <Link to={`/book/${heroQuote.book.id}`} className="hero-link">
+              <blockquote className="hero-quote">"{heroQuote.text}"</blockquote>
+              <div className="hero-book">
+                <span className="hero-dot" />
+                <span>
+                  {heroQuote.book.title}
+                  {heroQuote.book.author ? ` · ${heroQuote.book.author}` : ''}
+                </span>
+                <span className="hero-arrow" aria-hidden="true">
+                  →
+                </span>
+              </div>
+            </Link>
+          ) : (
+            <blockquote className="hero-quote">"{heroQuote.text}"</blockquote>
           )}
-        </div>
+        </section>
       )}
 
       {/* 통계 바 */}

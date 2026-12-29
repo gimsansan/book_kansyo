@@ -3,7 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import { resolvePasteDraft } from '../lib/parseShare.js'
 import { addQuote } from '../lib/storage.js'
 
-export default function PasteBox({ initialRaw = '', initialDraft = null, label }) {
+export default function PasteBox({
+  initialRaw = '',
+  initialDraft = null,
+  label,
+  onAdded = null,
+}) {
   const navigate = useNavigate()
   const [raw, setRaw] = useState(initialRaw)
   const [draft, setDraft] = useState(() => resolvePasteDraft(initialRaw, initialDraft))
@@ -47,6 +52,7 @@ export default function PasteBox({ initialRaw = '', initialDraft = null, label }
     setRaw('')
     setDraft(resolvePasteDraft('', initialDraft))
     setMessage('저장했습니다.')
+    if (onAdded) onAdded(result)
     if (!initialDraft) navigate(`/book/${result.book.id}`)
   }
 

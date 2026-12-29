@@ -1,3 +1,4 @@
+import { useDeferredValue } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import QuoteList from '../components/QuoteList.jsx'
 import SearchBar from '../components/SearchBar.jsx'
@@ -8,7 +9,12 @@ export default function Search() {
   useLibrary()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') ?? ''
-  const results = searchQuotes(query)
+  const deferredQuery = useDeferredValue(query)
+  const trimmedInput = query.trim()
+  const trimmedDeferred = deferredQuery.trim()
+  const results =
+    trimmedInput && trimmedDeferred ? searchQuotes(trimmedDeferred) : []
+  const isStale = trimmedInput !== trimmedDeferred
 
   function onChange(next) {
     if (next) setSearchParams({ q: next }, { replace: true })
@@ -18,22 +24,31 @@ export default function Search() {
   return (
     <div className="stack">
       <SearchBar value={query} onChange={onChange} />
-      {query.trim() ? (
-        <>
+      {!trimmedInput ? (
+        <p className="empty">검색어를 입력하세요.</p>
+      ) : !trimmedDeferred ? (
+        <p className="hint" role="status">
+          검색 중…
+        </p>
+      ) : (
+        <div className={isStale ? 'search-results is-stale' : 'search-results'}>
           <p className="hint">{results.length}개</p>
           {results.length === 0 ? (
             <div className="empty-search">
-              <p className="empty">"{query}"에 대한 결과가 없습니다.</p>
+              <p className="empty">"{trimmedDeferred}"에 대한 결과가 없습니다.</p>
               <button type="button" className="text-button" onClick={() => onChange('')}>
                 검색어 지우기
               </button>
             </div>
           ) : (
-            <QuoteList key={query.trim()} quotes={results} query={query.trim()} showBook />
+            <QuoteList
+              key={trimmedDeferred}
+              quotes={results}
+              query={trimmedDeferred}
+              showBook
+            />
           )}
-        </>
-      ) : (
-        <p className="empty">검색어를 입력하세요.</p>
+        </div>
       )}
     </div>
   )

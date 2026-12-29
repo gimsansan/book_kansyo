@@ -1,13 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-
-function formatDate(value) {
-  return new Date(value).toLocaleString('ko-KR', {
-    year: '2-digit',
-    month: 'short',
-    day: 'numeric',
-  })
-}
+import { formatDate } from '../lib/format.js'
 
 const PAGE_SIZE = 5
 

@@ -8,6 +8,7 @@ export default function QuoteList({
   query = '',
   showBook = false,
   compact = false,
+  onMoved = null,
 }) {
   const [page, setPage] = useState(1)
 
@@ -29,6 +30,7 @@ export default function QuoteList({
             query={query}
             showBook={showBook}
             compact={compact}
+            onMoved={onMoved}
           />
         ))}
       </div>

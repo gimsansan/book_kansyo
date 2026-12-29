@@ -6,6 +6,31 @@ const REMIND_AFTER_DAYS = 7
 const SNOOZE_DAYS = 3
 const URGENT_UNSAVED = 20
 
+const backupListeners = new Set()
+let backupVersion = 0
+
+function notifyBackupListeners() {
+  backupVersion += 1
+  backupListeners.forEach((listener) => listener())
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === null || event.key === KEY) {
+      notifyBackupListeners()
+    }
+  })
+}
+
+export function subscribeBackup(listener) {
+  backupListeners.add(listener)
+  return () => backupListeners.delete(listener)
+}
+
+export function getBackupVersion() {
+  return backupVersion
+}
+
 function readState() {
   try {
     if (typeof localStorage === 'undefined') return {}
@@ -23,6 +48,7 @@ function writeState(patch) {
   } catch {
     // 저장소가 막혀 있으면 기록만 포기한다
   }
+  notifyBackupListeners()
   return next
 }
 

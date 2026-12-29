@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useDeferredValue, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import PasteBox from '../components/PasteBox.jsx'
+import QuoteList from '../components/QuoteList.jsx'
 import SortableQuotes from '../components/SortableQuotes.jsx'
 import {
   deleteBook,
+  filterBookQuotes,
   getBook,
   listBooks,
   listQuotesByBook,
@@ -11,6 +13,10 @@ import {
   updateBook,
 } from '../lib/storage.js'
 import { useLibrary } from '../lib/useLibrary.js'
+
+const BOOK_FILTER_THRESHOLD = 10
+const INITIAL_VISIBLE_QUOTES = 20
+const VISIBLE_STEP = 20
 
 function BookDetail({ book, quotes, initialMessage = '' }) {
   const navigate = useNavigate()
@@ -21,6 +27,18 @@ function BookDetail({ book, quotes, initialMessage = '' }) {
   const [mergeCandidate, setMergeCandidate] = useState(null)
   const [merging, setMerging] = useState(false)
   const [mergeTargetId, setMergeTargetId] = useState('')
+  const [confirmDeleteBook, setConfirmDeleteBook] = useState(false)
+  const [filterQuery, setFilterQuery] = useState('')
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_QUOTES)
+
+  const deferredFilter = useDeferredValue(filterQuery)
+  const trimmedFilter = filterQuery.trim()
+  const trimmedDeferredFilter = deferredFilter.trim()
+  const isFilterStale = trimmedFilter !== trimmedDeferredFilter
+  const filteredQuotes =
+    trimmedFilter && trimmedDeferredFilter
+      ? filterBookQuotes(quotes, trimmedDeferredFilter)
+      : quotes
 
   const otherBooks = listBooks('title').filter((item) => item.id !== book.id)
   const resolvedMergeTargetId = otherBooks.some((item) => item.id === mergeTargetId)
@@ -39,6 +57,7 @@ function BookDetail({ book, quotes, initialMessage = '' }) {
     setMessage('')
     setMergeCandidate(null)
     setMerging(false)
+    setConfirmDeleteBook(false)
     setEditing(true)
   }
 
@@ -91,12 +110,37 @@ function BookDetail({ book, quotes, initialMessage = '' }) {
     }
   }
 
-  function onDeleteBook() {
-    if (window.confirm('이 책과 포함된 문구를 모두 삭제할까요?')) {
-      deleteBook(book.id)
-      navigate('/', { replace: true })
-    }
+  function toggleDeleteBook() {
+    setConfirmDeleteBook((prev) => !prev)
+    setMerging(false)
+    setMergeCandidate(null)
   }
+
+  function executeDeleteBook() {
+    deleteBook(book.id)
+    navigate('/', { replace: true })
+  }
+
+  const deleteConfirmPanel = confirmDeleteBook && (
+    <div className="notice notice-alert" role="alert">
+      <p>
+        <strong>{book.title}</strong>과(와) 포함된 문구 {quotes.length}개를 모두
+        삭제합니다. 이 작업은 되돌릴 수 없습니다.
+      </p>
+      <div className="row">
+        <button
+          type="button"
+          className="primary danger-btn"
+          onClick={executeDeleteBook}
+        >
+          책과 문구 모두 삭제
+        </button>
+        <button type="button" onClick={() => setConfirmDeleteBook(false)}>
+          취소
+        </button>
+      </div>
+    </div>
+  )
 
   return (
     <div className="stack">
@@ -139,12 +183,13 @@ function BookDetail({ book, quotes, initialMessage = '' }) {
             <button
               type="button"
               className="text-button delete-book-btn"
-              onClick={onDeleteBook}
+              onClick={toggleDeleteBook}
             >
               책 삭제
             </button>
           </div>
           {message && <p className="status">{message}</p>}
+          {deleteConfirmPanel}
           {mergeCandidate && (
             <div className="merge-confirm">
               <p>
@@ -187,6 +232,7 @@ function BookDetail({ book, quotes, initialMessage = '' }) {
                       setMerging(false)
                     } else {
                       setMergeTargetId(otherBooks[0]?.id ?? '')
+                      setConfirmDeleteBook(false)
                       setMerging(true)
                     }
                   }}
@@ -198,12 +244,13 @@ function BookDetail({ book, quotes, initialMessage = '' }) {
             <button
               type="button"
               className="text-button delete-book-btn"
-              onClick={onDeleteBook}
+              onClick={toggleDeleteBook}
             >
               책 삭제
             </button>
           </div>
           {message && <p className="status">{message}</p>}
+          {deleteConfirmPanel}
           {merging && otherBooks.length > 0 && (
             <form className="merge-confirm" onSubmit={onMergeSubmit}>
               <label className="field">
@@ -241,12 +288,79 @@ function BookDetail({ book, quotes, initialMessage = '' }) {
         key={`${book.id}:${book.title}:${book.author}`}
         label="이 책에 문구 추가"
         initialDraft={{ title: book.title, author: book.author, text: '', ok: true }}
+        onAdded={() => {
+          setFilterQuery('')
+          setVisibleCount(Infinity)
+        }}
       />
       <h2>문구 {quotes.length}개</h2>
-      {quotes.length > 1 && (
-        <p className="hint">손잡이를 끌어 이 책 안에서 순서를 바꿉니다.</p>
+      {(quotes.length >= BOOK_FILTER_THRESHOLD || filterQuery) && (
+        <div className="book-filter">
+          <input
+            type="search"
+            aria-label="이 책의 문구 검색"
+            placeholder="이 책 안에서 문구·메모·페이지 찾기"
+            value={filterQuery}
+            onChange={(event) => setFilterQuery(event.target.value)}
+          />
+          {filterQuery && (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => setFilterQuery('')}
+            >
+              지우기
+            </button>
+          )}
+        </div>
       )}
-      <SortableQuotes bookId={book.id} quotes={quotes} onMoved={onQuoteMoved} />
+      {trimmedFilter ? (
+        !trimmedDeferredFilter ? (
+          <p className="hint" role="status">
+            검색 중…
+          </p>
+        ) : (
+          <div className={isFilterStale ? 'search-results is-stale' : 'search-results'}>
+            <p className="hint">
+              검색 결과 {filteredQuotes.length} / {quotes.length}개 · 필터 중에는 순서 변경을 잠시 멈춥니다.
+            </p>
+            {filteredQuotes.length === 0 ? (
+              <div className="empty-search">
+                <p className="empty">"{trimmedDeferredFilter}"에 대한 문구가 없습니다.</p>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => setFilterQuery('')}
+                >
+                  필터 지우기
+                </button>
+              </div>
+            ) : (
+              <QuoteList
+                key={trimmedDeferredFilter}
+                quotes={filteredQuotes}
+                query={trimmedDeferredFilter}
+                onMoved={onQuoteMoved}
+              />
+            )}
+          </div>
+        )
+      ) : (
+        <>
+          {quotes.length > 1 && (
+            <p className="hint">손잡이를 끌어 이 책 안에서 순서를 바꿉니다.</p>
+          )}
+          <SortableQuotes
+            bookId={book.id}
+            quotes={quotes}
+            visibleCount={visibleCount}
+            step={VISIBLE_STEP}
+            onShowMore={() => setVisibleCount((n) => n + VISIBLE_STEP)}
+            onShowAll={() => setVisibleCount(Infinity)}
+            onMoved={onQuoteMoved}
+          />
+        </>
+      )}
     </div>
   )
 }

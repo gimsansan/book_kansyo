@@ -1,20 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Highlight from './Highlight.jsx'
-import { deleteQuote, listBooks, moveQuoteToBook, updateQuote } from '../lib/storage.js'
+import { copyText, formatQuoteForCopy } from '../lib/clipboard.js'
+import { formatDateTime } from '../lib/format.js'
+import {
+  deleteQuote,
+  getBook,
+  listBooks,
+  moveQuoteToBook,
+  updateQuote,
+} from '../lib/storage.js'
 
 const AUTOSAVE_MS = 400
 const SAVED_BADGE_MS = 1600
-
-function formatDate(value) {
-  return new Date(value).toLocaleString('ko-KR', {
-    year: '2-digit',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
 
 export default function QuoteItem({
   quote,
@@ -30,6 +28,7 @@ export default function QuoteItem({
   const [draftText, setDraftText] = useState('')
   const [expanded, setExpanded] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [copyState, setCopyState] = useState('idle')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [movingBook, setMovingBook] = useState(false)
   const [targetBookId, setTargetBookId] = useState('')
@@ -38,6 +37,7 @@ export default function QuoteItem({
   const pageTimerRef = useRef(null)
   const noteTimerRef = useRef(null)
   const savedTimerRef = useRef(null)
+  const copyTimerRef = useRef(null)
   const pendingRef = useRef({ id: quote.id, page: undefined, note: undefined })
 
   const pageValue = draftPage ?? (quote.page || '')
@@ -46,7 +46,12 @@ export default function QuoteItem({
   const setHandleRef = dragHandle?.setActivatorNodeRef
   const showEditFields = !compact || expanded
   const hasMetaNote = Boolean(quote.page || quote.note)
-  const otherBooks = listBooks('title').filter((book) => book.id !== quote.book_id)
+  const allBooks = listBooks('title')
+  const hasOtherBooks =
+    allBooks.length > 1 || (allBooks.length === 1 && allBooks[0].id !== quote.book_id)
+  const otherBooks = movingBook
+    ? allBooks.filter((book) => book.id !== quote.book_id)
+    : []
   const resolvedTargetBookId = otherBooks.some((book) => book.id === targetBookId)
     ? targetBookId
     : (otherBooks[0]?.id ?? '')
@@ -111,6 +116,7 @@ export default function QuoteItem({
       clearTimeout(pageTimerRef.current)
       clearTimeout(noteTimerRef.current)
       clearTimeout(savedTimerRef.current)
+      clearTimeout(copyTimerRef.current)
       const patch = {}
       if (pending.page !== undefined) patch.page = pending.page
       if (pending.note !== undefined) patch.note = pending.note
@@ -122,6 +128,14 @@ export default function QuoteItem({
 
   function toggleFavorite() {
     updateQuote(quote.id, { favorite: !favorite })
+  }
+
+  async function onCopy() {
+    const book = quote.book ?? getBook(quote.book_id)
+    const ok = await copyText(formatQuoteForCopy(quote, book))
+    clearTimeout(copyTimerRef.current)
+    setCopyState(ok ? 'copied' : 'failed')
+    copyTimerRef.current = setTimeout(() => setCopyState('idle'), SAVED_BADGE_MS)
   }
 
   function startEditText() {
@@ -158,7 +172,7 @@ export default function QuoteItem({
       setMovingBook(false)
       setMoveError('')
     } else {
-      setTargetBookId(otherBooks[0]?.id ?? '')
+      setTargetBookId(allBooks.find((book) => book.id !== quote.book_id)?.id ?? '')
       setMoveError('')
       setConfirmDelete(false)
       setMovingBook(true)
@@ -209,7 +223,7 @@ export default function QuoteItem({
       )}
 
       <div className="quote-meta">
-        <time>{formatDate(quote.created_at)}</time>
+        <time>{formatDateTime(quote.created_at)}</time>
         {showBook && quote.book && (
           <Link to={`/book/${quote.book.id}`}>
             <Highlight text={quote.book.title} query={query} />
@@ -224,6 +238,11 @@ export default function QuoteItem({
         {saved && (
           <span className="saved-badge" role="status" aria-live="polite">
             저장됨
+          </span>
+        )}
+        {copyState !== 'idle' && (
+          <span className="sr-only" role="status" aria-live="polite">
+            {copyState === 'copied' ? '문구를 복사했습니다.' : '복사에 실패했습니다.'}
           </span>
         )}
       </div>
@@ -296,6 +315,21 @@ export default function QuoteItem({
           >
             {favorite ? '★' : '☆'}
           </button>
+          <button
+            type="button"
+            className={
+              copyState === 'copied'
+                ? 'text-button copy-button is-copied'
+                : 'text-button copy-button'
+            }
+            onClick={onCopy}
+          >
+            {copyState === 'copied'
+              ? '복사됨'
+              : copyState === 'failed'
+                ? '복사 실패'
+                : '복사'}
+          </button>
           {compact && (
             <button
               type="button"
@@ -310,7 +344,7 @@ export default function QuoteItem({
               문구 수정
             </button>
           )}
-          {otherBooks.length > 0 && (
+          {hasOtherBooks && (
             <button type="button" className="text-button" onClick={toggleMoveBook}>
               {movingBook ? '옮기기 닫기' : '책 옮기기'}
             </button>

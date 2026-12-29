@@ -1,28 +1,28 @@
-import { useEffect, useRef, useState } from 'react'
-import { downloadBackup, getBackupState, markBackupDone } from '../lib/backup.js'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  downloadBackup,
+  getBackupReminder,
+  getBackupState,
+  getBackupVersion,
+  markBackupDone,
+  snoozeBackup,
+  subscribeBackup,
+} from '../lib/backup.js'
+import { formatDateTime } from '../lib/format.js'
 import { getSnapshot, importJson, mergeJson } from '../lib/storage.js'
 import { useLibrary } from '../lib/useLibrary.js'
 
-function formatBackupDate(iso) {
-  if (!iso) return null
-  return new Date(iso).toLocaleString('ko-KR', {
-    year: '2-digit',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
 export default function BackupBox() {
   useLibrary()
+  useSyncExternalStore(subscribeBackup, getBackupVersion, getBackupVersion)
   const fileRef = useRef(null)
   // 파일을 고른 뒤 무엇을 할지: 'merge' | 'replace'
   const mode = useRef('merge')
   const [message, setMessage] = useState('')
   const [askReplace, setAskReplace] = useState(false)
   const [expanded, setExpanded] = useState(false)
-  const lastBackup = formatBackupDate(getBackupState().at)
+  const lastBackup = formatDateTime(getBackupState().at)
+  const reminder = getBackupReminder()
 
   useEffect(() => {
     if (!message) return
@@ -74,20 +74,36 @@ export default function BackupBox() {
     <section className="panel backup">
       <button
         type="button"
-        className="text-button"
+        className="text-button backup-toggle"
+        aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
-        style={{ alignSelf: 'start', padding: '0' }}
       >
-        {expanded ? '▼ 백업' : '▶ 백업'}
-      {!expanded && lastBackup && (
-        <span className="hint" style={{ marginLeft: '0.5rem', fontSize: '0.8rem' }}>
-          최근 백업: {lastBackup}
-        </span>
-      )}
+        <span>{expanded ? '▼ 백업' : '▶ 백업'}</span>
+        {reminder && <span className="backup-badge">백업 권장</span>}
+        {!expanded && lastBackup && (
+          <span className="hint backup-last">최근 백업: {lastBackup}</span>
+        )}
       </button>
 
       {expanded && (
         <>
+          {lastBackup && <p className="hint">최근 백업: {lastBackup}</p>}
+          {reminder && (
+            <div className="notice" role="status">
+              <p>
+                {reminder.never
+                  ? `아직 백업한 적이 없어요. 문구 ${reminder.unsaved}개를 JSON으로 보관해 두세요.`
+                  : reminder.unsaved > 0
+                    ? `마지막 백업 이후 새 문구 ${reminder.unsaved}개가 쌓였어요. JSON으로 백업해 두세요.`
+                    : '마지막 백업 이후 수정된 내용이 있어요. JSON으로 백업해 두세요.'}
+              </p>
+              <div className="row">
+                <button type="button" onClick={() => snoozeBackup()}>
+                  3일간 숨기기
+                </button>
+              </div>
+            </div>
+          )}
           <div className="row">
             <button type="button" onClick={onExport}>
               JSON 내보내기

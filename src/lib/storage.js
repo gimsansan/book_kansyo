@@ -7,6 +7,14 @@ let snapshot = read()
 let lastModifiedAt = readModified()
 let writeError = ''
 
+const EMPTY_LIST = Object.freeze([])
+let booksCacheSnapshot = null
+let booksCacheBase = null
+let booksCacheBySort = new Map()
+let searchCacheSnapshot = null
+let searchCacheQuery = ''
+let searchCacheResult = EMPTY_LIST
+
 function normalizeBook(book, fallbackNow) {
   if (!book || typeof book !== 'object' || !book.id) return null
   const title = String(book.title ?? '').trim()
@@ -143,39 +151,56 @@ function uid() {
 }
 
 export function listBooks(sort = 'recent') {
-  const { books, quotes } = snapshot
-  const counts = new Map()
-  const latest = new Map()
-
-  for (const quote of quotes) {
-    counts.set(quote.book_id, (counts.get(quote.book_id) ?? 0) + 1)
-    const prev = latest.get(quote.book_id) || ''
-    const next = quote.created_at || ''
-    if (next > prev) latest.set(quote.book_id, next)
+  const sortKey = sort === 'title' || sort === 'created' ? sort : 'recent'
+  if (snapshot !== booksCacheSnapshot) {
+    booksCacheSnapshot = snapshot
+    booksCacheBase = null
+    booksCacheBySort = new Map()
+  }
+  if (booksCacheBySort.has(sortKey)) {
+    return booksCacheBySort.get(sortKey)
   }
 
-  const items = books.map((book) => {
-    const latestQuoteAt = latest.get(book.id) || ''
-    const bookAt = book.created_at || ''
-    const lastActivityAt = latestQuoteAt > bookAt ? latestQuoteAt : bookAt
-    return {
-      ...book,
-      quoteCount: counts.get(book.id) ?? 0,
-      lastActivityAt,
+  if (!booksCacheBase) {
+    const { books, quotes } = snapshot
+    const counts = new Map()
+    const latest = new Map()
+
+    for (const quote of quotes) {
+      counts.set(quote.book_id, (counts.get(quote.book_id) ?? 0) + 1)
+      const prev = latest.get(quote.book_id) || ''
+      const next = quote.created_at || ''
+      if (next > prev) latest.set(quote.book_id, next)
     }
-  })
 
-  if (sort === 'title') {
-    return items.sort((a, b) => a.title.localeCompare(b.title, 'ko'))
+    booksCacheBase = books.map((book) => {
+      const latestQuoteAt = latest.get(book.id) || ''
+      const bookAt = book.created_at || ''
+      const lastActivityAt = latestQuoteAt > bookAt ? latestQuoteAt : bookAt
+      return {
+        ...book,
+        quoteCount: counts.get(book.id) ?? 0,
+        lastActivityAt,
+      }
+    })
   }
-  if (sort === 'created') {
-    return items.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+
+  const items = [...booksCacheBase]
+  if (sortKey === 'title') {
+    items.sort((a, b) => a.title.localeCompare(b.title, 'ko'))
+  } else if (sortKey === 'created') {
+    items.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+  } else {
+    items.sort((a, b) => {
+      const diff = (b.lastActivityAt || '').localeCompare(a.lastActivityAt || '')
+      if (diff !== 0) return diff
+      return (b.created_at || '').localeCompare(a.created_at || '')
+    })
   }
-  return items.sort((a, b) => {
-    const diff = (b.lastActivityAt || '').localeCompare(a.lastActivityAt || '')
-    if (diff !== 0) return diff
-    return (b.created_at || '').localeCompare(a.created_at || '')
-  })
+
+  const frozen = Object.freeze(items)
+  booksCacheBySort.set(sortKey, frozen)
+  return frozen
 }
 
 export function getBook(id) {
@@ -465,7 +490,12 @@ export function mergeBooks(sourceBookId, targetBookId) {
 
 export function searchQuotes(query) {
   const needles = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  if (!needles.length) return []
+  if (!needles.length) return EMPTY_LIST
+  const cacheKey = needles.join(' ')
+  if (snapshot === searchCacheSnapshot && cacheKey === searchCacheQuery) {
+    return searchCacheResult
+  }
+
   const { books, quotes } = snapshot
   const bookById = new Map(books.map((book) => [book.id, book]))
   const hits = []
@@ -483,7 +513,24 @@ export function searchQuotes(query) {
       hits.push({ ...quote, book })
     }
   }
-  return hits.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+  const frozen = Object.freeze(
+    hits.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')),
+  )
+  searchCacheSnapshot = snapshot
+  searchCacheQuery = cacheKey
+  searchCacheResult = frozen
+  return frozen
+}
+
+export function filterBookQuotes(quotes, query) {
+  const needles = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!needles.length) return quotes
+  return quotes.filter((quote) => {
+    const haystack = [quote.text, quote.note || '', quote.page || '']
+      .join(' ')
+      .toLowerCase()
+    return needles.every((needle) => haystack.includes(needle))
+  })
 }
 
 export function exportJson() {
@@ -506,13 +553,11 @@ export function importJson(json) {
 }
 
 function bookKey(title, author) {
-  return `${String(title ?? '').trim()}
-${String(author ?? '').trim()}`
+  return `${String(title ?? '').trim()}\n${String(author ?? '').trim()}`
 }
 
 function textKey(bookId, text) {
-  return `${bookId}
-${String(text ?? '').trim()}`
+  return `${bookId}\n${String(text ?? '').trim()}`
 }
 
 // 가져온 데이터를 지금 데이터에 얹는다. 있는 것은 건드리지 않는다.
