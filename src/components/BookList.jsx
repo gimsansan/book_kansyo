@@ -47,12 +47,13 @@ export default function BookList({ books }) {
   }
 
   const totalPages = Math.ceil(books.length / PAGE_SIZE)
-  const start = (page - 1) * PAGE_SIZE
+  const currentPage = Math.min(page, totalPages)
+  const start = (currentPage - 1) * PAGE_SIZE
   const end = start + PAGE_SIZE
   const paged = books.slice(start, end)
 
-  const goToPrevious = () => setPage((p) => Math.max(1, p - 1))
-  const goToNext = () => setPage((p) => Math.min(totalPages, p + 1))
+  const goToPrevious = () => setPage((p) => Math.max(1, Math.min(p, totalPages) - 1))
+  const goToNext = () => setPage((p) => Math.min(totalPages, Math.min(p, totalPages) + 1))
 
   return (
     <>
@@ -75,18 +76,18 @@ export default function BookList({ books }) {
             type="button"
             className="text-button"
             onClick={goToPrevious}
-            disabled={page === 1}
+            disabled={currentPage === 1}
           >
             이전
           </button>
           <p className="hint" style={{ margin: '0 0.5rem', fontSize: '0.9rem' }}>
-            {page} / {totalPages}
+            {currentPage} / {totalPages}
           </p>
           <button
             type="button"
             className="text-button"
             onClick={goToNext}
-            disabled={page === totalPages}
+            disabled={currentPage === totalPages}
           >
             다음
           </button>

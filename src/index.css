@@ -865,6 +865,14 @@ mark {
   border-bottom: 1.5px solid var(--line);
 }
 
+.fav-group-title a {
+  color: inherit;
+}
+
+.fav-group-title a:hover {
+  color: var(--brand);
+}
+
 @media (max-width: 640px) {
   .top {
     align-items: center;

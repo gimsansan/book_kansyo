@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { parseShare } from '../lib/parseShare.js'
+import { resolvePasteDraft } from '../lib/parseShare.js'
 import { addQuote } from '../lib/storage.js'
 
 export default function PasteBox({ initialRaw = '', initialDraft = null, label }) {
   const navigate = useNavigate()
   const [raw, setRaw] = useState(initialRaw)
-  const [draft, setDraft] = useState(initialRaw.trim() ? parseShare(initialRaw) : initialDraft)
+  const [draft, setDraft] = useState(() => resolvePasteDraft(initialRaw, initialDraft))
   const [message, setMessage] = useState('')
 
   useEffect(() => {
@@ -18,7 +18,7 @@ export default function PasteBox({ initialRaw = '', initialDraft = null, label }
   function onChange(value) {
     setRaw(value)
     setMessage('')
-    setDraft(value.trim() ? parseShare(value) : null)
+    setDraft(resolvePasteDraft(value, initialDraft))
   }
 
   function onSave() {
@@ -45,7 +45,7 @@ export default function PasteBox({ initialRaw = '', initialDraft = null, label }
       return
     }
     setRaw('')
-    setDraft(initialDraft ? { ...initialDraft, text: '' } : null)
+    setDraft(resolvePasteDraft('', initialDraft))
     setMessage('저장했습니다.')
     if (!initialDraft) navigate(`/book/${result.book.id}`)
   }
@@ -65,9 +65,13 @@ export default function PasteBox({ initialRaw = '', initialDraft = null, label }
       {draft && (
         <div className="preview">
           <p className="hint">
-            {draft.ok
-              ? '책과 저자를 찾았습니다. 맞으면 저장하세요.'
-              : '형식을 못 찾았습니다. 제목과 저자를 입력해야 저장할 수 있습니다.'}
+            {draft.fromBook
+              ? draft.ok
+                ? '이 책의 제목과 저자가 채워져 있습니다. 본문을 입력해 저장하세요.'
+                : '제목과 저자를 확인한 뒤 저장하세요.'
+              : draft.ok
+                ? '책과 저자를 찾았습니다. 맞으면 저장하세요.'
+                : '형식을 못 찾았습니다. 제목과 저자를 입력해야 저장할 수 있습니다.'}
           </p>
           <label className="field">
             <span>제목</span>

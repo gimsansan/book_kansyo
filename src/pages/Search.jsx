@@ -29,7 +29,7 @@ export default function Search() {
               </button>
             </div>
           ) : (
-            <QuoteList quotes={results} query={query.trim()} showBook />
+            <QuoteList key={query.trim()} quotes={results} query={query.trim()} showBook />
           )}
         </>
       ) : (

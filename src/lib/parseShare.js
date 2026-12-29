@@ -33,3 +33,37 @@ export function parseShare(raw) {
     ok: true,
   }
 }
+
+export function resolvePasteDraft(raw, initialDraft = null) {
+  const cleaned = String(raw ?? '').trim()
+  if (!cleaned) {
+    if (!initialDraft) return null
+    const title = initialDraft.title ?? ''
+    const author = initialDraft.author ?? ''
+    return {
+      ...initialDraft,
+      title,
+      author,
+      text: '',
+      ok: Boolean(title.trim() && author.trim()),
+      fromBook: true,
+    }
+  }
+
+  const parsed = parseShare(raw)
+  if (parsed.ok) return parsed
+
+  if (initialDraft) {
+    const title = initialDraft.title ?? ''
+    const author = initialDraft.author ?? ''
+    return {
+      ...parsed,
+      title,
+      author,
+      ok: Boolean(title.trim() && author.trim()),
+      fromBook: true,
+    }
+  }
+
+  return parsed
+}

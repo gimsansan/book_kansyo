@@ -238,6 +238,7 @@ function BookDetail({ book, quotes, initialMessage = '' }) {
         </section>
       )}
       <PasteBox
+        key={`${book.id}:${book.title}:${book.author}`}
         label="이 책에 문구 추가"
         initialDraft={{ title: book.title, author: book.author, text: '', ok: true }}
       />
